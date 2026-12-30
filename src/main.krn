@@ -1,16 +1,18 @@
 # kirana: language=en
-## kiranadoc.main — Standalone CLI Entrypoint for KiranaDoc (`kiranadoc.exe`).
+## kiranadoc.main — Standalone CLI Entrypoint for KiranaDoc (`kiranadoc`).
 
 from kirana.sys import argv
 from config import load_doc_config
 from builder import build_docs_site
 
-## CLI entrypoint supporting `kiranadoc [--config kiranadoc.json] [--out site] [--version v0.1.0]`.
+## CLI entrypoint supporting `kiranadoc [--config kiranadoc.json] [--out site] [--version v0.1] [--track minor|patch] [--no-latest]`.
 def main():
     args = argv()
     cfg_path = "kiranadoc.json"
     out_override = ""
     ver_override = ""
+    track_override = ""
+    no_latest = false
     i = 1
     while i < args.length():
         a = args[i]
@@ -23,8 +25,13 @@ def main():
         elif a == "--version" and i + 1 < args.length():
             i = i + 1
             ver_override = args[i]
+        elif a == "--track" and i + 1 < args.length():
+            i = i + 1
+            track_override = args[i]
+        elif a == "--no-latest":
+            no_latest = true
         elif a == "--help" or a == "-h":
-            print("Usage: kiranadoc [--config kiranadoc.json] [--out site] [--version v0.1.0]")
+            print("Usage: kiranadoc [--config kiranadoc.json] [--out site] [--version v0.1] [--track minor|patch] [--no-latest]")
             return none
         i = i + 1
 
@@ -33,6 +40,10 @@ def main():
         cfg["outDir"] = out_override
     if ver_override != "":
         cfg["version"] = ver_override
+    if track_override != "":
+        cfg["versionGranularity"] = track_override
+    if no_latest:
+        cfg["updateLatest"] = false
 
     res = build_docs_site(cfg)
     print("KiranaDoc OK | guides=" + str(res["guides"]) + " | api_modules=" + str(res["modules"]) + " | search_items=" + str(res["indexed"]) + " | out=" + res["out"])

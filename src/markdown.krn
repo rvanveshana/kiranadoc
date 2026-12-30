@@ -1,10 +1,11 @@
 # kirana: language=en
-## kiranadoc.markdown — Lightweight GFM Markdown to HTML Renderer.
+## kiranadoc.markdown — GitHub-Flavored Markdown to HTML Renderer with Alerts & Heading Anchors.
 ##
-## Supports headings, fenced code blocks with Copy button, tables, lists,
-## blockquotes, inline code, bold, italic, and links with HTML escaping.
+## Supports headings with stable anchor IDs, On-This-Page TOC extraction, fenced code blocks
+## with Copy button, GFM tables, callouts (`[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`),
+## unordered/ordered lists, blockquotes, inline code, bold, italic, and links.
 
-from kirana.regex import compile, replace
+from kirana.regex import compile
 
 ## Escapes HTML special characters (`&`, `<`, `>`, `"`) safely.
 ## @param s: Raw string.
@@ -15,9 +16,54 @@ def esc_html(s: str) -> str:
 def _sw(s: str, p: str) -> bool:
     return s.length() >= p.length() and s[0 : p.length()] == p
 
+## Produces a URL-safe anchor slug for Markdown headings.
+## @param title: Plain heading text.
+## @returns Lowercase hyphen-separated anchor ID.
+def heading_slug(title: str) -> str:
+    low = title.strip().lower()
+    out = []
+    i = 0
+    prev_dash = false
+    while i < low.length():
+        ch = low[i : i + 1]
+        b = ch[0]
+        is_alnum = (b >= 97 and b <= 122) or (b >= 48 and b <= 57)
+        if is_alnum:
+            out.append(ch)
+            prev_dash = false
+        elif not prev_dash and out.length() > 0:
+            out.append("-")
+            prev_dash = true
+        i = i + 1
+    res = "".join(out)
+    while res.length() > 0 and res[res.length() - 1 : res.length()] == "-":
+        res = res[0 : res.length() - 1]
+    return res if res != "" else "section"
+
+## Extracts H2 and H3 headings from a Markdown document for right-hand Table of Contents rendering.
+## @param md: Markdown document string.
+## @returns List of `{level, title, id}` dictionaries.
+def extract_toc(md: str) -> list:
+    lines = md.replace("\r\n", "\n").split("\n")
+    toc = []
+    in_code = false
+    for ln in lines:
+        t = ln.strip()
+        if _sw(t, "```"):
+            in_code = not in_code
+            continue
+        if in_code:
+            continue
+        if _sw(t, "### "):
+            title = t[4 : t.length()].strip()
+            toc.append({"level": 3, "title": title, "id": heading_slug(title)})
+        elif _sw(t, "## "):
+            title = t[3 : t.length()].strip()
+            toc.append({"level": 2, "title": title, "id": heading_slug(title)})
+    return toc
+
 def _inline_md(raw: str) -> str:
     out = esc_html(raw)
-    # Inline code `...`
     re_code = compile(r"`([^`]+?)`")
     ms = re_code.find_all(out)
     if ms.length() > 0:
@@ -29,7 +75,7 @@ def _inline_md(raw: str) -> str:
             last = m.end(0)
         parts.append(out[last : out.length()])
         out = "".join(parts)
-    # Links [text](url)
+
     re_link = compile(r"\[([^\]]+)\]\(([^)]+)\)")
     ls = re_link.find_all(out)
     if ls.length() > 0:
@@ -41,7 +87,7 @@ def _inline_md(raw: str) -> str:
             last = m.end(0)
         parts.append(out[last : out.length()])
         out = "".join(parts)
-    # Bold **...**
+
     re_bold = compile(r"\*\*([^*]+?)\*\*")
     bs = re_bold.find_all(out)
     if bs.length() > 0:
@@ -53,9 +99,32 @@ def _inline_md(raw: str) -> str:
             last = m.end(0)
         parts.append(out[last : out.length()])
         out = "".join(parts)
+
+    re_em = compile(r"\*([^*\s][^*]*?)\*")
+    es = re_em.find_all(out)
+    if es.length() > 0:
+        parts = []
+        last = 0
+        for m in es:
+            parts.append(out[last : m.start(0)])
+            parts.append("<em>" + m.group(1) + "</em>")
+            last = m.end(0)
+        parts.append(out[last : out.length()])
+        out = "".join(parts)
     return out
 
-## Renders GitHub-Flavored Markdown text into clean semantic HTML.
+def _callout_kind(t: str) -> str:
+    if _sw(t, "> [!NOTE]"):
+        return "note"
+    if _sw(t, "> [!TIP]"):
+        return "tip"
+    if _sw(t, "> [!IMPORTANT]"):
+        return "important"
+    if _sw(t, "> [!WARNING]") or _sw(t, "> [!CAUTION]"):
+        return "warning"
+    return ""
+
+## Renders GitHub-Flavored Markdown text into clean semantic HTML with anchors and callouts.
 ## @param md: Markdown document string.
 ## @returns Rendered HTML fragment string.
 def render_markdown(md: str) -> str:
@@ -65,8 +134,10 @@ def render_markdown(md: str) -> str:
     code_lang = ""
     code_buf = []
     in_ul = false
+    in_ol = false
     in_table = false
-    table_head_done = false
+    in_callout = false
+    re_ol = compile(r"^[0-9]+\.\s+(.+)$")
 
     i = 0
     n = lines.length()
@@ -77,17 +148,23 @@ def render_markdown(md: str) -> str:
             if in_ul:
                 out.append("</ul>")
                 in_ul = false
+            if in_ol:
+                out.append("</ol>")
+                in_ol = false
             if in_table:
                 out.append("</tbody></table>")
                 in_table = false
-                table_head_done = false
+            if in_callout:
+                out.append("</div>")
+                in_callout = false
             if not in_code:
                 in_code = true
                 code_lang = t[3 : t.length()].strip()
                 code_buf = []
             else:
                 in_code = false
-                out.append("<div class=\"code-wrap\"><button class=\"copy-btn\" onclick=\"copyCode(this)\">Copy</button><pre><code class=\"lang-" + esc_html(code_lang) + "\">" + esc_html("\n".join(code_buf)) + "</code></pre></div>")
+                lbl = code_lang if code_lang != "" else "code"
+                out.append("<div class=\"code-wrap\"><span class=\"code-lang\">" + esc_html(lbl) + "</span><button class=\"copy-btn\" onclick=\"copyCode(this)\">Copy</button><pre><code class=\"lang-" + esc_html(code_lang) + "\">" + esc_html("\n".join(code_buf)) + "</code></pre></div>")
             i = i + 1
             continue
         if in_code:
@@ -95,25 +172,46 @@ def render_markdown(md: str) -> str:
             i = i + 1
             continue
 
+        # GitHub Callouts (> [!NOTE], > [!TIP], > [!WARNING], > [!IMPORTANT])
+        ck = _callout_kind(t)
+        if ck != "":
+            if in_callout:
+                out.append("</div>")
+            in_callout = true
+            out.append("<div class=\"callout callout-" + ck + "\"><div class=\"callout-title\">" + ck.upper() + "</div>")
+            i = i + 1
+            continue
+        if in_callout:
+            if _sw(t, "> "):
+                out.append("<p>" + _inline_md(t[2 : t.length()]) + "</p>")
+                i = i + 1
+                continue
+            elif t == ">":
+                i = i + 1
+                continue
+            else:
+                out.append("</div>")
+                in_callout = false
+
         # Tables
         if _sw(t, "|") and t.length() > 2:
             if in_ul:
                 out.append("</ul>")
                 in_ul = false
+            if in_ol:
+                out.append("</ol>")
+                in_ol = false
             cells = t.split("|")
             is_sep = t.find("---") >= 0
             if not in_table:
                 in_table = true
-                table_head_done = false
-                out.append("<table><thead><tr>")
+                out.append("<div class=\"table-wrap\"><table><thead><tr>")
                 c = 1
                 while c < cells.length() - 1:
                     out.append("<th>" + _inline_md(cells[c].strip()) + "</th>")
                     c = c + 1
                 out.append("</tr></thead><tbody>")
-            elif is_sep:
-                table_head_done = true
-            else:
+            elif not is_sep:
                 out.append("<tr>")
                 c = 1
                 while c < cells.length() - 1:
@@ -123,12 +221,14 @@ def render_markdown(md: str) -> str:
             i = i + 1
             continue
         elif in_table:
-            out.append("</tbody></table>")
+            out.append("</tbody></table></div>")
             in_table = false
-            table_head_done = false
 
-        # Lists
+        # Unordered Lists
         if _sw(t, "- ") or _sw(t, "* "):
+            if in_ol:
+                out.append("</ol>")
+                in_ol = false
             if not in_ul:
                 in_ul = true
                 out.append("<ul>")
@@ -139,15 +239,30 @@ def render_markdown(md: str) -> str:
             out.append("</ul>")
             in_ul = false
 
+        # Ordered Lists
+        mo = re_ol.match(t)
+        if mo != none:
+            if not in_ol:
+                in_ol = true
+                out.append("<ol>")
+            out.append("<li>" + _inline_md(mo.group(1)) + "</li>")
+            i = i + 1
+            continue
+        elif in_ol:
+            out.append("</ol>")
+            in_ol = false
+
         if t == "":
             i = i + 1
             continue
         if _sw(t, "#### "):
             out.append("<h4>" + _inline_md(t[5 : t.length()]) + "</h4>")
         elif _sw(t, "### "):
-            out.append("<h3>" + _inline_md(t[4 : t.length()]) + "</h3>")
+            h = t[4 : t.length()].strip()
+            out.append("<h3 id=\"" + heading_slug(h) + "\">" + _inline_md(h) + "</h3>")
         elif _sw(t, "## "):
-            out.append("<h2>" + _inline_md(t[3 : t.length()]) + "</h2>")
+            h = t[3 : t.length()].strip()
+            out.append("<h2 id=\"" + heading_slug(h) + "\">" + _inline_md(h) + "</h2>")
         elif _sw(t, "# "):
             out.append("<h1>" + _inline_md(t[2 : t.length()]) + "</h1>")
         elif _sw(t, "> "):
@@ -160,6 +275,10 @@ def render_markdown(md: str) -> str:
 
     if in_ul:
         out.append("</ul>")
+    if in_ol:
+        out.append("</ol>")
     if in_table:
-        out.append("</tbody></table>")
+        out.append("</tbody></table></div>")
+    if in_callout:
+        out.append("</div>")
     return "\n".join(out)

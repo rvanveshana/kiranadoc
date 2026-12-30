@@ -1,14 +1,19 @@
-﻿{
-  "name": "KiranaDoc",
-  "version": "v0.1.0",
-  "versions": ["v0.1.0", "latest"],
-  "description": "Configurable, Customizable HTML API & Markdown Doc Generator for KiranaLang.",
-  "repoUrl": "https://github.com/rvanveshana/kiranadoc",
-  "baseUrl": "https://rvanveshana.github.io/kiranadoc",
-  "docsDir": "docs",
-  "sources": ["src"],
-  "outDir": "site",
-  "accent": "#14b8a6",
-  "customCssPath": "",
-  "customFooterHtml": "KiranaDoc · Built with KiranaDoc"
+{
+    "name":  "KiranaDoc",
+    "version":  "v0.1",
+    "versions":  [
+                     "latest",
+                     "v0.1"
+                 ],
+    "versionGranularity":  "minor",
+    "description":  "Configurable HTML/Markdown \u0026 KEP-002 KDoc versioned documentation generator for KiranaLang.",
+    "repoUrl":  "https://github.com/rvanveshana/kiranadoc",
+    "baseUrl":  "https://rvanveshana.github.io/kiranadoc",
+    "docsDir":  "docs",
+    "sources":  [
+                    "src"
+                ],
+    "outDir":  "site",
+    "accent":  "#14b8a6",
+    "customFooterHtml":  "Built with KiranaDoc \u0026middot; Author: Ravikirana Byadarahalli \u0026middot; Sponsored by \u003ca href=\"https://rvanveshana.com\" target=\"_blank\" rel=\"noopener\"\u003eRV Anveshana\u003c/a\u003e"
 }

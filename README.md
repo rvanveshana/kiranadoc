@@ -1,5 +1,9 @@
 # KiranaDoc
 
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-14b8a6.svg)](https://rvanveshana.github.io/kiranadoc/) [![Sponsor: RV Anveshana](https://img.shields.io/badge/sponsor-RV%20Anveshana-8b5cf6.svg)](https://rvanveshana.com)
+
+**Author:** Ravikirana Byadarahalli · **Sponsor:** [RV Anveshana](https://rvanveshana.com) · **[Documentation & API Reference](https://rvanveshana.github.io/kiranadoc/)**
+
 Configurable, extendable, and customizable HTML documentation generator for **KiranaLang** (inspired by Sphinx, Rustdoc, and MkDocs). Compiles to a standalone native binary (`kiranadoc.exe`).
 
 ## Features
@@ -16,3 +20,12 @@ kirana build -o dist/kiranadoc.exe
 # Generate versioned HTML docs for any Kirana project
 ./dist/kiranadoc.exe --config kiranadoc.json --version v0.1.0
 ```
+
+---
+
+## Documentation, Author & Sponsor
+
+- **Documentation & API Reference**: [https://rvanveshana.github.io/kiranadoc/](https://rvanveshana.github.io/kiranadoc/)
+- **Author**: Ravikirana Byadarahalli
+- **Sponsored by**: **[RV Anveshana](https://rvanveshana.com)** ([https://rvanveshana.com](https://rvanveshana.com))
+- **License**: MIT
