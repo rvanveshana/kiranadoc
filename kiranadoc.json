@@ -1,0 +1,14 @@
+﻿{
+  "name": "KiranaDoc",
+  "version": "v0.1.0",
+  "versions": ["v0.1.0", "latest"],
+  "description": "Configurable, Customizable HTML API & Markdown Doc Generator for KiranaLang.",
+  "repoUrl": "https://github.com/rvanveshana/kiranadoc",
+  "baseUrl": "https://rvanveshana.github.io/kiranadoc",
+  "docsDir": "docs",
+  "sources": ["src"],
+  "outDir": "site",
+  "accent": "#14b8a6",
+  "customCssPath": "",
+  "customFooterHtml": "KiranaDoc · Built with KiranaDoc"
+}

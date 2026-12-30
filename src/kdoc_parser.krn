@@ -1,0 +1,165 @@
+# kirana: language=en
+## kiranadoc.kdoc_parser — Extracts `##` KEP-002 Docstrings, Classes, Methods & Functions from `.krn` Files.
+
+from kirana.regex import compile
+
+def _sw(s: str, p: str) -> bool:
+    return s.length() >= p.length() and s[0 : p.length()] == p
+
+def _parse_doc_block(doc_lines: list) -> dict:
+    summary = []
+    params = []
+    returns = ""
+    raises = []
+    deprecated = ""
+    since = ""
+    examples = []
+    in_example = false
+    cur_ex = []
+
+    re_param = compile(r"^@param\s+([a-zA-Z_]\w*)\s*:\s*(.*)$")
+    re_ret = compile(r"^@returns?\s*:?\s*(.*)$")
+    re_raise = compile(r"^@raises?\s+([a-zA-Z_]\w*)\s*:\s*(.*)$")
+    re_dep = compile(r"^@deprecated\s*:?\s*(.*)$")
+    re_since = compile(r"^@since\s*:?\s*(.*)$")
+
+    for raw in doc_lines:
+        txt = raw
+        if _sw(txt, "## "):
+            txt = txt[3 : txt.length()]
+        elif _sw(txt, "##"):
+            txt = txt[2 : txt.length()]
+        t = txt.strip()
+
+        if _sw(t, "@example"):
+            if in_example and cur_ex.length() > 0:
+                examples.append("\n".join(cur_ex))
+                cur_ex = []
+            in_example = true
+            continue
+        if in_example:
+            if _sw(t, "@"):
+                if cur_ex.length() > 0:
+                    examples.append("\n".join(cur_ex))
+                    cur_ex = []
+                in_example = false
+            else:
+                cur_ex.append(txt)
+                continue
+
+        mp = re_param.match(t, 0)
+        if mp != none:
+            params.append({"name": mp.group(1), "desc": mp.group(2)})
+            continue
+        mr = re_ret.match(t, 0)
+        if mr != none:
+            returns = mr.group(1)
+            continue
+        me = re_raise.match(t, 0)
+        if me != none:
+            raises.append({"type": me.group(1), "desc": me.group(2)})
+            continue
+        md = re_dep.match(t, 0)
+        if md != none:
+            deprecated = md.group(1)
+            continue
+        ms = re_since.match(t, 0)
+        if ms != none:
+            since = ms.group(1)
+            continue
+        summary.append(txt)
+
+    if in_example and cur_ex.length() > 0:
+        examples.append("\n".join(cur_ex))
+    return {
+        "summary": "\n".join(summary).strip(),
+        "params": params,
+        "returns": returns,
+        "raises": raises,
+        "deprecated": deprecated,
+        "since": since,
+        "examples": examples
+    }
+
+## Parses a single `.krn` source string into a structured API module descriptor.
+## @param mod_name: Dotted module name (e.g. `kirana.regex`).
+## @param source: Full UTF-8 source text of the module.
+## @returns Dictionary containing `module`, `doc`, `classes`, and `functions`.
+def parse_kdoc_module(mod_name: str, source: str) -> dict:
+    lines = source.replace("\r\n", "\n").split("\n")
+    mod_doc_lines = []
+    classes = []
+    functions = []
+    pending_doc = []
+    cur_class = none
+
+    re_class = compile(r"^class\s+([A-Za-z_]\w*)(?:\(([^)]*)\))?\s*:")
+    re_top_def = compile(r"^def\s+([A-Za-z_]\w*)\s*\(([^)]*)\)(?:\s*->\s*([^:]+))?\s*:")
+    re_method = compile(r"^    def\s+([A-Za-z_]\w*)\s*\(([^)]*)\)(?:\s*->\s*([^:]+))?\s*:")
+
+    i = 0
+    n = lines.length()
+    in_header = true
+    while i < n:
+        ln = lines[i]
+        t = ln.strip()
+        if i == 0 and _sw(t, "# kirana:"):
+            i = i + 1
+            continue
+        if in_header and _sw(t, "##"):
+            mod_doc_lines.append(t)
+            i = i + 1
+            continue
+        if in_header and t != "":
+            in_header = false
+
+        if _sw(t, "##"):
+            pending_doc.append(t)
+            i = i + 1
+            continue
+
+        if t == "":
+            pending_doc = []
+            i = i + 1
+            continue
+
+        mc = re_class.match(ln, 0)
+        if mc != none:
+            cname = mc.group(1)
+            base = mc.group(2) if mc.group(2) != none else ""
+            if not _sw(cname, "_"):
+                cur_class = {"name": cname, "base": base.strip(), "doc": _parse_doc_block(pending_doc), "methods": [], "line": i + 1}
+                classes.append(cur_class)
+            else:
+                cur_class = none
+            pending_doc = []
+            i = i + 1
+            continue
+
+        md = re_top_def.match(ln, 0)
+        if md != none:
+            cur_class = none
+            fname = md.group(1)
+            if not _sw(fname, "_"):
+                ret_t = md.group(3).strip() if md.group(3) != none else ""
+                functions.append({"name": fname, "args": md.group(2).strip(), "ret": ret_t, "doc": _parse_doc_block(pending_doc), "line": i + 1})
+            pending_doc = []
+            i = i + 1
+            continue
+
+        mm = re_method.match(ln, 0)
+        if mm != none and cur_class != none:
+            mname = mm.group(1)
+            if not _sw(mname, "_") or mname == "__init__" or mname == "__enter__" or mname == "__exit__" or mname == "__str__":
+                ret_t = mm.group(3).strip() if mm.group(3) != none else ""
+                cur_class["methods"].append({"name": mname, "args": mm.group(2).strip(), "ret": ret_t, "doc": _parse_doc_block(pending_doc), "line": i + 1})
+            pending_doc = []
+            i = i + 1
+            continue
+
+        if not _sw(ln, " "):
+            cur_class = none
+        pending_doc = []
+        i = i + 1
+
+    return {"module": mod_name, "doc": _parse_doc_block(mod_doc_lines), "classes": classes, "functions": functions}

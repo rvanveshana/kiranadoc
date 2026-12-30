@@ -1,0 +1,137 @@
+# kirana: language=en
+## kiranadoc.builder — Static Site Builder with Versioned Output, Search Index & SEO Sitemap.
+
+from kirana.path import exists, is_dir, mkdir, list_dir, path_join, stem, read_text, write_text
+from kirana.json import encode as json_encode
+from kdoc_parser import parse_kdoc_module
+from markdown import esc_html, render_markdown
+from html_theme import render_api_module_html, render_page_shell
+
+def _ew(s: str, suf: str) -> bool:
+    return s.length() >= suf.length() and s[s.length() - suf.length() : s.length()] == suf
+
+def _ensure_dir(path: str):
+    if path == "" or exists(path):
+        return none
+    parts = path.replace("\\", "/").split("/")
+    cur = ""
+    for p in parts:
+        if p == "":
+            continue
+        cur = p if cur == "" else (cur + "/" + p)
+        if not exists(cur):
+            mkdir(cur)
+
+def _walk_ext(root: str, ext: str, rel_prefix: str, out: list):
+    if not exists(root) or not is_dir(root):
+        return none
+    entries = []
+    try:
+        entries = list_dir(root)
+    except:
+        return none
+    for name in entries:
+        if name == ".git" or name == "dist" or name == ".kirana" or name == "zig-out":
+            continue
+        full = path_join(root, name)
+        rel = name if rel_prefix == "" else (rel_prefix + "/" + name)
+        if is_dir(full):
+            _walk_ext(full, ext, rel, out)
+        elif _ew(name, ext):
+            out.append({"full": full, "rel": rel, "name": name})
+
+def _slug(s: str) -> str:
+    return s.replace("/", "_").replace("\\", "_").replace(".", "_").replace(" ", "_").lower()
+
+## Builds a complete versioned static HTML documentation site from Markdown guides and `##` KDoc sources.
+## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
+## @returns Build summary dictionary with counts of guides, API modules, and search entries.
+def build_docs_site(cfg: dict) -> dict:
+    out_root = str(cfg["outDir"])
+    ver = str(cfg["version"])
+    ver_dir = path_join(out_root, ver)
+    latest_dir = path_join(out_root, "latest")
+    _ensure_dir(ver_dir)
+    _ensure_dir(latest_dir)
+
+    extra_css = ""
+    if str(cfg["customCssPath"]) != "" and exists(str(cfg["customCssPath"])):
+        extra_css = read_text(str(cfg["customCssPath"]))
+
+    # 1. Collect Markdown guides
+    md_files = []
+    _walk_ext(str(cfg["docsDir"]), ".md", "", md_files)
+    guides = []
+    for mf in md_files:
+        slug = "guide_" + _slug(stem(mf["rel"])) + ".html"
+        guides.append({"title": stem(mf["name"]).replace("-", " ").replace("_", " "), "file": slug, "md": read_text(mf["full"])})
+
+    # 2. Collect Kirana API modules with ## KDoc
+    api_mods = []
+    for src_root in cfg["sources"]:
+        kfiles = []
+        _walk_ext(str(src_root), ".krn", "", kfiles)
+        for kf in kfiles:
+            mod_name = kf["rel"][0 : kf["rel"].length() - 4].replace("/", ".").replace("\\", ".")
+            parsed = parse_kdoc_module(mod_name, read_text(kf["full"]))
+            if parsed["classes"].length() > 0 or parsed["functions"].length() > 0 or parsed["doc"]["summary"] != "":
+                parsed["file"] = "api_" + _slug(mod_name) + ".html"
+                api_mods.append(parsed)
+
+    # 3. Build shared sidebar HTML & search index
+    sb = ["<h3>Overview</h3><a href=\"index.html\">Home</a>"]
+    search_idx = [{"title": str(cfg["name"]) + " Overview", "kind": "home", "url": "index.html", "summary": str(cfg["description"])}]
+    if guides.length() > 0:
+        sb.append("<h3>Guides</h3>")
+        for g in guides:
+            sb.append("<a href=\"" + g["file"] + "\">" + esc_html(g["title"]) + "</a>")
+            search_idx.append({"title": g["title"], "kind": "guide", "url": g["file"], "summary": g["title"]})
+    if api_mods.length() > 0:
+        sb.append("<h3>API Reference</h3>")
+        for m in api_mods:
+            sb.append("<a href=\"" + m["file"] + "\">" + esc_html(m["module"]) + "</a>")
+            search_idx.append({"title": m["module"], "kind": "module", "url": m["file"], "summary": m["doc"]["summary"]})
+            for cls in m["classes"]:
+                search_idx.append({"title": m["module"] + "." + cls["name"], "kind": "class", "url": m["file"] + "#class-" + cls["name"], "summary": cls["doc"]["summary"]})
+            for fn in m["functions"]:
+                search_idx.append({"title": m["module"] + "." + fn["name"] + "()", "kind": "function", "url": m["file"] + "#fn-" + fn["name"], "summary": fn["doc"]["summary"]})
+    sidebar_html = "\n".join(sb)
+
+    # 4. Write pages to BOTH versioned folder AND latest/
+    targets = [ver_dir]
+    if ver != "latest":
+        targets.append(latest_dir)
+
+    home_md = read_text("README.md") if exists("README.md") else ("# " + str(cfg["name"]) + "\n\n" + str(cfg["description"]))
+    home_html = render_page_shell(cfg, "Overview", sidebar_html, render_markdown(home_md), extra_css)
+    idx_json = json_encode(search_idx)
+
+    sitemap_urls = ["index.html"]
+    for tdir in targets:
+        write_text(path_join(tdir, "index.html"), home_html)
+        write_text(path_join(tdir, "search_index.json"), idx_json)
+        for g in guides:
+            gh = render_page_shell(cfg, g["title"], sidebar_html, render_markdown(g["md"]), extra_css)
+            write_text(path_join(tdir, g["file"]), gh)
+        for m in api_mods:
+            ah = render_page_shell(cfg, m["module"], sidebar_html, render_api_module_html(m), extra_css)
+            write_text(path_join(tdir, m["file"]), ah)
+
+    for g in guides:
+        sitemap_urls.append(g["file"])
+    for m in api_mods:
+        sitemap_urls.append(m["file"])
+
+    # Root redirect + versions.json + SEO robots.txt & sitemap.xml
+    redir = "<!doctype html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0; url=latest/index.html\"><title>" + esc_html(str(cfg["name"])) + "</title></head><body><a href=\"latest/index.html\">Go to documentation</a></body></html>"
+    write_text(path_join(out_root, "index.html"), redir)
+    write_text(path_join(out_root, "versions.json"), json_encode({"latest": ver, "versions": cfg["versions"]}))
+    write_text(path_join(out_root, "robots.txt"), "User-agent: *\nAllow: /\n")
+    sm = ["<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"]
+    base = str(cfg["baseUrl"])
+    for u in sitemap_urls:
+        sm.append("<url><loc>" + esc_html(base + "/latest/" + u) + "</loc></url>")
+    sm.append("</urlset>")
+    write_text(path_join(out_root, "sitemap.xml"), "\n".join(sm))
+
+    return {"guides": guides.length(), "modules": api_mods.length(), "indexed": search_idx.length(), "out": ver_dir}

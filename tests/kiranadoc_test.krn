@@ -1,0 +1,49 @@
+# kirana: language=en
+# tests/kiranadoc_test.krn — Unit tests for KiranaDoc KDoc parser, Markdown renderer & site builder.
+
+from kirana.testing import TestSuite, assert_eq, assert_true
+from kdoc_parser import parse_kdoc_module
+from markdown import render_markdown
+from html_theme import render_api_module_html
+
+def _t_parse_kdoc_class_and_function():
+    src = (
+        "# kirana: language=en\n"
+        + "## Math utilities for Kirana.\n"
+        + "## Represents a 2D vector.\n"
+        + "class Vec2:\n"
+        + "    ## Returns Euclidean length.\n"
+        + "    ## @returns Length as float.\n"
+        + "    def length() -> float:\n"
+        + "        return 1.0\n"
+        + "## Adds two numbers.\n"
+        + "## @param a: First number.\n"
+        + "## @param b: Second number.\n"
+        + "## @returns Sum.\n"
+        + "def add(a: int, b: int) -> int:\n"
+        + "    return a + b\n"
+    )
+    mod = parse_kdoc_module("demo.math", src)
+    assert_eq(mod["classes"].length(), 1)
+    assert_eq(mod["classes"][0]["name"], "Vec2")
+    assert_eq(mod["classes"][0]["methods"].length(), 1)
+    assert_eq(mod["functions"].length(), 1)
+    assert_eq(mod["functions"][0]["doc"]["params"].length(), 2)
+    html = render_api_module_html(mod)
+    assert_true(html.find("Vec2") >= 0)
+    assert_true(html.find("First number.") >= 0)
+
+def _t_markdown_rendering():
+    md = "# Hello\n\nUse `kirana.regex` with **bold**.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n"
+    html = render_markdown(md)
+    assert_true(html.find("<h1>Hello</h1>") >= 0)
+    assert_true(html.find("<code>kirana.regex</code>") >= 0)
+    assert_true(html.find("<table>") >= 0)
+
+def main():
+    s = TestSuite("kiranadoc")
+    s.test("parses KDoc classes, methods, functions & params", _t_parse_kdoc_class_and_function)
+    s.test("renders Markdown headings, inline code & tables", _t_markdown_rendering)
+    s.finish()
+
+main()

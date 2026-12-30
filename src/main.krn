@@ -1,0 +1,40 @@
+# kirana: language=en
+## kiranadoc.main — Standalone CLI Entrypoint for KiranaDoc (`kiranadoc.exe`).
+
+from kirana.sys import argv
+from config import load_doc_config
+from builder import build_docs_site
+
+## CLI entrypoint supporting `kiranadoc [--config kiranadoc.json] [--out site] [--version v0.1.0]`.
+def main():
+    args = argv()
+    cfg_path = "kiranadoc.json"
+    out_override = ""
+    ver_override = ""
+    i = 1
+    while i < args.length():
+        a = args[i]
+        if a == "--config" and i + 1 < args.length():
+            i = i + 1
+            cfg_path = args[i]
+        elif a == "--out" and i + 1 < args.length():
+            i = i + 1
+            out_override = args[i]
+        elif a == "--version" and i + 1 < args.length():
+            i = i + 1
+            ver_override = args[i]
+        elif a == "--help" or a == "-h":
+            print("Usage: kiranadoc [--config kiranadoc.json] [--out site] [--version v0.1.0]")
+            return none
+        i = i + 1
+
+    cfg = load_doc_config(cfg_path)
+    if out_override != "":
+        cfg["outDir"] = out_override
+    if ver_override != "":
+        cfg["version"] = ver_override
+
+    res = build_docs_site(cfg)
+    print("KiranaDoc OK | guides=" + str(res["guides"]) + " | api_modules=" + str(res["modules"]) + " | search_items=" + str(res["indexed"]) + " | out=" + res["out"])
+
+main()
