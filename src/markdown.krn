@@ -81,10 +81,10 @@ def extract_toc(md: str) -> list:
         if in_code:
             continue
         if _sw(t, "### "):
-            title = t[4 : t.length()].strip()
+            title = t[4 : t.length()].strip().replace("`", "")
             toc.append({"level": 3, "title": title, "id": heading_slug(title)})
         elif _sw(t, "## "):
-            title = t[3 : t.length()].strip()
+            title = t[3 : t.length()].strip().replace("`", "")
             toc.append({"level": 2, "title": title, "id": heading_slug(title)})
     return toc
 
@@ -160,7 +160,7 @@ def _inline_md(raw: str, depth_prefix: str) -> str:
     # Step 3: Escape remaining HTML safely
     out = esc_html(out)
 
-    # Step 4: Inline code `...`
+    # Step 4: Inline code `...` (protected in tokens[] so `*` inside `docs/*.md` never breaks bold/italic!)
     re_code = compile(r"`([^`]+?)`")
     ms = re_code.find_all(out)
     if ms.length() > 0:
@@ -168,7 +168,9 @@ def _inline_md(raw: str, depth_prefix: str) -> str:
         last = 0
         for m in ms:
             parts.append(out[last : m.start(0)])
-            parts.append("<code>" + m.group(1) + "</code>")
+            idx = tokens.length()
+            tokens.append("<code>" + m.group(1) + "</code>")
+            parts.append("@@KD_TOK_" + str(idx) + "@@")
             last = m.end(0)
         parts.append(out[last : out.length()])
         out = "".join(parts)

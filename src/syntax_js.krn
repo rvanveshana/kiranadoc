@@ -30,7 +30,7 @@ def render_client_scripts(depth_prefix: str, track: str, has_mermaid: bool) -> s
         + "function hiLine(line,lang){const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');"
         + "let out='',i=0,n=line.length;"
         + "while(i<n){const c=line[i];"
-        + "if((lang!=='css'&&lang!=='json'&&c==='#')||(c==='/'&&line[i+1]==='/')){out+='<span class=\"tok-com\">'+esc(line.slice(i))+'</span>';break;}"
+        + "if((lang!=='css'&&lang!=='json'&&c==='#')||((lang==='zig'||lang==='js'||lang==='ts'||lang==='c'||lang==='css')&&c==='/'&&line[i+1]==='/'&&(i===0||line[i-1]!==':'))){out+='<span class=\"tok-com\">'+esc(line.slice(i))+'</span>';break;}"
         + "if(c==='\"'||c===\"'\"){let j=i+1;while(j<n&&(line[j]!==c||line[j-1]==='\\\\'))j++;j=Math.min(n,j+1);out+='<span class=\"tok-str\">'+esc(line.slice(i,j))+'</span>';i=j;continue;}"
         + "if(c==='@'&&/[A-Za-z_]/.test(line[i+1]||'')){let j=i+1;while(j<n&&/[A-Za-z0-9_.]/.test(line[j]))j++;out+='<span class=\"tok-dec\">'+esc(line.slice(i,j))+'</span>';i=j;continue;}"
         + "if(/[0-9]/.test(c)&&(i===0||!/[A-Za-z0-9_]/.test(line[i-1]))){let j=i+1;while(j<n&&/[0-9a-fA-Fx._]/.test(line[j]))j++;out+='<span class=\"tok-num\">'+esc(line.slice(i,j))+'</span>';i=j;continue;}"
