@@ -54,28 +54,30 @@ KiranaDoc ships with a built-in, **100% opt-in** tiered Sponsors Showcase so ope
 {
   "sponsors": {
     "enabled": true,
-    "title": "Sponsors & Supporters",
-    "subtitle": "Independent open-source R&D supported by our sponsors and community backers.",
+    "title": "Powered by Our Sponsors",
+    "subtitle": "Independent open-source engineering illuminated by our sponsors and community backers.",
     "showOnHome": true,
-    "showInSidebar": true,
-    "ctaLabel": "Support Development",
+    "showInRightRail": true,
+    "rotateSeconds": 6,
+    "ctaLabel": "Support via Razorpay",
     "ctaUrl": "https://razorpay.me/@ravikiranabyadarahalli",
-    "corporateLabel": "Corporate Sponsor (RV Anveshana)",
+    "corporateLabel": "Sponsor via RV Anveshana",
     "corporateUrl": "https://rvanveshana.com",
     "items": [
       {
         "name": "RV Anveshana",
         "tier": "platinum",
         "url": "https://rvanveshana.com",
-        "logo": "assets/sponsors/rvanveshana.svg",
+        "logo": "https://rvanveshana.com/assets/logos/logo1.svg",
         "logoDark": "",
+        "showName": true,
         "tagline": "Founding Sponsor — Open-Source Systems & AI Research"
       },
       {
-        "name": "Remote Logo Partner",
+        "name": "Local Logo Partner",
         "tier": "gold",
         "url": "https://example.com",
-        "logo": "https://example.com/logo.svg",
+        "logo": "assets/sponsors/partner.svg",
         "tagline": "Supports CI & cross-platform testing"
       },
       {

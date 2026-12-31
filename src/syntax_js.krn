@@ -45,6 +45,12 @@ def render_client_scripts(depth_prefix: str, track: str, has_mermaid: bool) -> s
         + "const setActive=id=>tocLinks.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+id));"
         + "const onScroll=()=>{let cur=targets[0]?targets[0].id:'';for(const el of targets){if(el.getBoundingClientRect().top<=100)cur=el.id;}if(cur)setActive(cur);};"
         + "window.addEventListener('scroll',onScroll,{passive:true});onScroll();}"
+        + "document.querySelectorAll('.kp-prism').forEach(c=>{c.addEventListener('mousemove',e=>{const r=c.getBoundingClientRect();c.style.setProperty('--mx',(e.clientX-r.left)+'px');c.style.setProperty('--my',(e.clientY-r.top)+'px');});});"
+        + "document.querySelectorAll('.kp-beacon').forEach(b=>{const slides=Array.from(b.querySelectorAll('.kp-b-card'));const dots=Array.from(b.querySelectorAll('.kp-b-dot'));if(slides.length<2)return;"
+        + "let cur=0,paused=false;const show=n=>{cur=(n+slides.length)%slides.length;slides.forEach((s,i)=>s.classList.toggle('active',i===cur));dots.forEach((d,i)=>d.classList.toggle('active',i===cur));};"
+        + "dots.forEach(d=>d.addEventListener('click',()=>show(parseInt(d.getAttribute('data-kp-go')||'0',10))));"
+        + "b.addEventListener('mouseenter',()=>paused=true);b.addEventListener('mouseleave',()=>paused=false);"
+        + "setInterval(()=>{if(!paused)show(cur+1);},parseInt(b.getAttribute('data-kp-rot')||'6000',10));});"
         + "})();"
     )
     script_tag = "<script>" + js + "</script>"

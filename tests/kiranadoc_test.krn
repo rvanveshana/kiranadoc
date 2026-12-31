@@ -6,7 +6,7 @@ from config import normalize_version_track, default_doc_config
 from kdoc_parser import parse_kdoc_module
 from markdown import render_markdown, extract_toc
 from html_theme import render_api_module_html, render_page_shell
-from sponsors import resolve_sponsor_logo, render_sponsors_home_html, render_sponsors_sidebar_html
+from sponsors import resolve_sponsor_logo, render_sponsors_home_html, render_sponsors_beacon_html, inject_home_stage
 
 def _t_parse_kdoc_class_and_function():
     src = (
@@ -99,7 +99,7 @@ def _t_version_tracks_seo_icons_and_mermaid_loader():
 def _t_sponsors_showcase_remote_local_and_opt_in():
     cfg = default_doc_config()
     assert_eq(render_sponsors_home_html(cfg, ""), "")
-    assert_eq(render_sponsors_sidebar_html(cfg, ""), "")
+    assert_eq(render_sponsors_beacon_html(cfg, ""), "")
 
     assert_eq(resolve_sponsor_logo("https://cdn.example.com/logo.svg", "../../"), "https://cdn.example.com/logo.svg")
     assert_eq(resolve_sponsor_logo("assets/sponsors/rva.svg", "../../"), "../../assets/sponsors/rva.svg")
@@ -126,9 +126,12 @@ def _t_sponsors_showcase_remote_local_and_opt_in():
     assert_true(wall.find("Asha Rao") >= 0)
     assert_true(wall.find("AR") >= 0)
     assert_true(wall.find("https://razorpay.me/@ravikiranabyadarahalli") >= 0)
-    side = render_sponsors_sidebar_html(cfg, "../../")
-    assert_true(side.find("../../assets/sponsors/rvanveshana.svg") >= 0)
-    assert_true(side.find("https://cloud.example/logo.png") >= 0)
+    beacon = render_sponsors_beacon_html(cfg, "../../")
+    assert_true(beacon.find("../../assets/sponsors/rvanveshana.svg") >= 0)
+    assert_true(beacon.find("https://cloud.example/logo.png") >= 0)
+    assert_true(beacon.find("kp-b-dots") >= 0)
+    injected = inject_home_stage("<h1>Title</h1><p>Body</p>", "<section class=\"kp-stage\"></section>")
+    assert_true(injected.find("</h1>\n<section class=\"kp-stage\">") >= 0)
 
 def main():
     s = TestSuite("kiranadoc")
