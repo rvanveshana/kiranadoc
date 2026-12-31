@@ -18,17 +18,17 @@ stable heading anchor IDs, TOC extraction, and internal `.md` -&gt; trailing-sla
 <a href="../../">Home</a>
 <h3>Documentation Guides</h3>
 <a href="../../guides/customization/">Customization</a>
-<a href="../../guides/getting-started/">Getting Started</a>
-<a href="../../guides/showcase-and-elements/">Showcase And Elements</a>
 <a href="../../guides/kdoc-standard/">Kdoc Standard</a>
+<a href="../../guides/showcase-and-elements/">Showcase And Elements</a>
+<a href="../../guides/getting-started/">Getting Started</a>
 <h3>API Reference</h3>
-<a href="../../api/html-theme/">html_theme</a>
-<a href="../../api/syntax-js/">syntax_js</a>
+<a href="../../api/builder/">builder</a>
 <a href="../../api/kdoc-parser/">kdoc_parser</a>
 <a href="../../api/main/">main</a>
+<a href="../../api/syntax-js/">syntax_js</a>
 <a class="active" href="../../api/markdown/">markdown</a>
 <a href="../../api/config/">config</a>
-<a href="../../api/builder/">builder</a></aside><main><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>markdown</code></h1></div>
+<a href="../../api/html-theme/">html_theme</a></aside><main><div class="api-header"><span class="kind-pill kind-mod">MODULE</span><h1><code>markdown</code></h1></div>
 <div class="kdoc-summary"><p>kiranadoc.markdown — GFM Markdown Renderer with Badges, Figures, Mermaid, Callouts &amp; Anchors.</p>
 <p>Supports linked badges (<code>[![alt](img)](url)</code>), responsive figures with captions,</p>
 <p>Mermaid diagrams (<code>mermaid</code> fenced blocks), GitHub callouts, tables, ordered/unordered lists,</p>
@@ -65,7 +65,7 @@ stable heading anchor IDs, TOC extraction, and internal `.md` -&gt; trailing-sla
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>md</code></td><td>Markdown document string.</td></tr>
 </tbody></table></div></div>
-<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>List of `{level, title, id}` dictionaries.</span></div>
+<div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>List of <code>{level, title, id}</code> dictionaries.</span></div>
 </section>
 <section class="api-card" id="fn-render_inline">
 <div class="sig"><span class="kind-pill kind-fn">FUNCTION</span> <span class="kw">def</span> <strong>render_inline</strong>(<span class="args">raw: str, depth_prefix: str = &quot;&quot;</span>) <span class="arr">-&gt;</span> <span class="ty">str</span></div>
@@ -81,10 +81,10 @@ stable heading anchor IDs, TOC extraction, and internal `.md` -&gt; trailing-sla
 <div class="kdoc-summary"><p>Renders GitHub-Flavored Markdown into semantic HTML with Mermaid, callouts, figures, and anchors.</p></div>
 <div class="kdoc-sec"><h4>Parameters</h4><div class="table-wrap"><table class="param-table"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>
 <tr><td><code>md</code></td><td>Markdown document string.</td></tr>
-<tr><td><code>depth_prefix</code></td><td>Relative path prefix to the current track root (e.g. `&quot;&quot;` or `&quot;../../&quot;`).</td></tr>
+<tr><td><code>depth_prefix</code></td><td>Relative path prefix to the current track root (e.g. <code>&quot;&quot;</code> or <code>&quot;../../&quot;</code>).</td></tr>
 </tbody></table></div></div>
 <div class="kdoc-ret"><span class="ret-lbl">Returns</span> <span>Rendered HTML fragment string.</span></div>
-</section><div class="pager"><a class="pager-card" href="../../api/main/"><small>&larr; Previous</small><strong>main</strong></a><a class="pager-card right" href="../../api/config/"><small>Next &rarr;</small><strong>config</strong></a></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranadoc/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version v0.1</footer></main><nav class="toc" aria-label="On this page"><h3>On This Page</h3>
+</section><div class="pager"><a class="pager-card" href="../../api/syntax-js/"><small>&larr; Previous</small><strong>syntax_js</strong></a><a class="pager-card right" href="../../api/config/"><small>Next &rarr;</small><strong>config</strong></a></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranadoc/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version v0.1</footer></main><nav class="toc" aria-label="On this page"><h3>On This Page</h3>
 <a class="toc-h2" href="#functions">Functions</a>
 <a class="toc-h3" href="#fn-esc_html">esc_html()</a>
 <a class="toc-h3" href="#fn-heading_slug">heading_slug()</a>

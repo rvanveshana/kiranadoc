@@ -2,17 +2,17 @@
 <a href="../../">Home</a>
 <h3>Documentation Guides</h3>
 <a href="../../guides/customization/">Customization</a>
-<a class="active" href="../../guides/getting-started/">Getting Started</a>
-<a href="../../guides/showcase-and-elements/">Showcase And Elements</a>
 <a href="../../guides/kdoc-standard/">Kdoc Standard</a>
+<a href="../../guides/showcase-and-elements/">Showcase And Elements</a>
+<a class="active" href="../../guides/getting-started/">Getting Started</a>
 <h3>API Reference</h3>
-<a href="../../api/html-theme/">html_theme</a>
-<a href="../../api/syntax-js/">syntax_js</a>
+<a href="../../api/builder/">builder</a>
 <a href="../../api/kdoc-parser/">kdoc_parser</a>
 <a href="../../api/main/">main</a>
+<a href="../../api/syntax-js/">syntax_js</a>
 <a href="../../api/markdown/">markdown</a>
 <a href="../../api/config/">config</a>
-<a href="../../api/builder/">builder</a></aside><main><h1>Getting Started with KiranaDoc</h1>
+<a href="../../api/html-theme/">html_theme</a></aside><main><h1>Getting Started with KiranaDoc</h1>
 <p><strong>KiranaDoc</strong> is the official static documentation and API site generator for <strong>KiranaLang</strong> projects. Written in pure KiranaLang and compiled to a standalone native binary, it transforms Markdown user guides, visual assets, Mermaid diagrams, and <code>##</code> KDoc source comments (KEP-002) into fast, mobile-first, SEO-optimized HTML sites.</p>
 <div class="mermaid-card"><div class="mermaid">flowchart LR
     Guides[&quot;docs/*.md + docs/assets/*&quot;] --&gt; Builder[&quot;KiranaDoc Site Builder&quot;]
@@ -47,7 +47,7 @@ kiranadoc --config kiranadoc.json
 kiranadoc --config kiranadoc.json --version v0.2.3 --out site
 
 # Build only the archived track without touching latest/
-kiranadoc --config kiranadoc.json --version v0.1.0 --no-latest --out site</code></pre></div><div class="pager"><a class="pager-card" href="../../guides/customization/"><small>&larr; Previous</small><strong>Customization</strong></a><a class="pager-card right" href="../../guides/showcase-and-elements/"><small>Next &rarr;</small><strong>Showcase And Elements</strong></a></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranadoc/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version v0.1</footer></main><nav class="toc" aria-label="On this page"><h3>On This Page</h3>
+kiranadoc --config kiranadoc.json --version v0.1.0 --no-latest --out site</code></pre></div><div class="pager"><a class="pager-card" href="../../guides/showcase-and-elements/"><small>&larr; Previous</small><strong>Showcase And Elements</strong></a><a class="pager-card right" href="../../api/builder/"><small>Next &rarr;</small><strong>builder</strong></a></div><footer>Built with <a href="https://rvanveshana.github.io/kiranadoc/" target="_blank" rel="noopener">KiranaDoc</a> &middot; Author: <strong>Ravikirana Byadarahalli</strong> &middot; Sponsored by <a href="https://rvanveshana.com" target="_blank" rel="noopener"><strong>RV Anveshana</strong></a> &middot; <a href="https://github.com/rvanveshana/kiranadoc/blob/main/CONTRIBUTING.md" target="_blank" rel="noopener">Contribute (Code, Fixes &amp; Docs)</a> &middot; Version v0.1</footer></main><nav class="toc" aria-label="On this page"><h3>On This Page</h3>
 <a class="toc-h2" href="#installation">Installation</a>
 <a class="toc-h3" href="#download-prebuilt-binary">Download Prebuilt Binary</a>
 <a class="toc-h3" href="#build-from-source">Build from Source</a>
