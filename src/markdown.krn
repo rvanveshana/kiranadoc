@@ -7,7 +7,7 @@
 
 from kirana.regex import compile
 from utils import starts_with, esc_html
-from markdown_inline import heading_slug, unique_slug, resolve_img, render_inline
+from markdown_inline import unique_slug, resolve_img, render_inline
 
 _RE_OL = compile(r"^[0-9]+\.\s+(.+)$")
 _RE_FIG = compile(r"^!\[([^\]]*)\]\(([^)]+)\)$")

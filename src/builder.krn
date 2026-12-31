@@ -2,6 +2,7 @@
 ## kiranadoc.builder — Trailing-Slash Static Site Builder with Binary Asset Copy, Versions & SEO.
 
 from kirana.path import exists, is_dir, mkdir, list_dir, path_join, stem, dirname, read_text, write_text
+from kirana.files import read_bytes, write_bytes
 from kirana.json import encode as json_encode, decode as json_decode
 from kirana.regex import compile
 from utils import (
@@ -46,8 +47,8 @@ def _resolve_cfg_rel(cfg_dir: str, rel_or_abs: str) -> str:
     return path_join(cfg_dir, p)
 
 def _copy_binary_file(src: str, dst: str):
-    buf = __kirana_file_read_bytes(src)
-    __kirana_file_write_bytes(dst, buf)
+    buf = read_bytes(src)
+    write_bytes(dst, buf)
 
 def _walk_ext(root: str, ext: str, rel_prefix: str, out: list):
     if not exists(root) or not is_dir(root):
