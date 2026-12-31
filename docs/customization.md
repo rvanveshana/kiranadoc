@@ -1,84 +1,128 @@
-# Customization, Versioning & SEO Standards
+# Customization & Configuration Reference
 
-KiranaDoc is designed to meet modern **Google Search**, **GitHub Pages**, and **Cloudflare Pages** routing and technical SEO standards out of the box.
+Configure site metadata, theme accents, custom CSS, head and footer HTML, version granularity, and optional sponsor showcases in `kiranadoc.json`.
 
-## `kiranadoc.json` Reference
+KiranaDoc ships with completely neutral defaults—no personal author names, sponsor logos, or external URLs are injected unless you explicitly configure them in `kiranadoc.json`.
+
+---
+
+## Complete `kiranadoc.json` Schema
 
 ```json
 {
-  "name": "KiranaIMG",
-  "version": "v0.1",
-  "versions": ["latest", "v0.1"],
+  "name": "My Project",
+  "version": "v1.0",
+  "versions": ["latest", "v1.0"],
   "versionGranularity": "minor",
-  "description": "Native RAW/EXIF parser, perceptual hashing & 16-bit color engine for KiranaLang.",
-  "author": "Ravikirana Byadarahalli",
-  "sponsorName": "RV Anveshana",
-  "sponsorUrl": "https://rvanveshana.com",
-  "repoUrl": "https://github.com/rvanveshana/kiranaimg",
-  "baseUrl": "https://rvanveshana.github.io/kiranaimg",
+  "description": "Concise site-wide description used as fallback SEO metadata.",
+  "author": "Your Name or Team",
+  "sponsorName": "",
+  "sponsorUrl": "",
+  "repoUrl": "https://github.com/your-org/your-repo",
+  "baseUrl": "https://your-org.github.io/your-repo",
   "docsDir": "docs",
   "assetsDir": "docs/assets",
-  "sources": ["lib"],
+  "sources": ["src"],
   "outDir": "site",
-  "accent": "#f59e0b",
-  "customCssPath": ""
+  "accent": "#14b8a6",
+  "accentDark": "#0d9488",
+  "customCssPath": "docs/custom.css",
+  "customHeadHtml": "",
+  "customFooterHtml": "",
+  "updateLatest": true,
+  "sponsors": {}
 }
 ```
 
-## Trailing-Slash Clean URLs (GitHub Pages & Cloudflare Pages)
+### Configuration Fields
 
-Every page is generated as a directory with `index.html`:
-- Home: `/latest/` (`latest/index.html`)
-- User Guides: `/latest/guides/<slug>/` (`latest/guides/<slug>/index.html`)
-- API Modules: `/latest/api/<module>/` (`latest/api/<module>/index.html`)
+| Key | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| `name` | `string` | `"Kirana Project"` | Site title shown in header, `<title>`, OpenGraph, and JSON-LD |
+| `version` | `string` | `"v0.1"` | Active version tag (normalized according to `versionGranularity`) |
+| `versionGranularity` | `"minor" \| "patch"` | `"minor"` | Collapses `v1.2.3` -> `v1.2` (`"minor"`) or preserves exact tags (`"patch"`) |
+| `description` | `string` | `"Developer Guides and API Reference."` | Fallback meta description when a page has no opening paragraph |
+| `author` | `string` | `""` | Optional author name emitted in `<meta name="author">`, footer, and JSON-LD |
+| `sponsorName` | `string` | `""` | Optional publisher/organization name for footer credit and JSON-LD `publisher` |
+| `sponsorUrl` | `string` | `""` | Optional publisher/sponsor link paired with `sponsorName` |
+| `repoUrl` | `string` | `""` | Repository URL for the GitHub header icon and footer contribution link |
+| `baseUrl` | `string` | `""` | Public HTTPS origin + optional subpath (e.g. `https://org.github.io/repo`) |
+| `docsDir` | `string` | `"docs"` | Directory scanned recursively for `.md` user guides |
+| `assetsDir` | `string` | `"docs/assets"` | Directory copied byte-for-byte into `<track>/assets/` (images, fonts, SVGs) |
+| `sources` | `string[]` | `["lib", "src"]` | Directories scanned recursively for `.krn` KDoc API modules (`[]` disables API section) |
+| `outDir` | `string` | `"site"` | Output directory where root SEO files and version tracks are written |
+| `accent` | `hex string` | `"#14b8a6"` | Primary accent color (`#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA`) |
+| `accentDark` | `hex string` | `"#0d9488"` | Secondary/darker accent token exposed as `--accent-dark` |
+| `customCssPath` | `string` | `""` | Optional path to a custom stylesheet appended to the compiled site CSS |
+| `customHeadHtml` | `string` | `""` | Optional HTML snippet injected before `</head>` (analytics, web fonts, verification meta) |
+| `customFooterHtml` | `string` | `""` | Optional HTML snippet rendered inside `<div class="footer-custom">` in every page footer |
+| `updateLatest` | `bool` | `true` | When `true`, building a version tag also refreshes `latest/` |
 
-This eliminates `.html` extensions and prevents 301 trailing-slash redirect loops across both GitHub Pages and Cloudflare Pages.
+> [!IMPORTANT] Color Validation & Security
+> Both `accent` and `accentDark` are validated strictly against `#RGB` / `#RGBA` / `#RRGGBB` / `#RRGGBBAA` hex literals before CSS generation. Invalid values log a warning and fall back to `#14b8a6` / `#0d9488` to prevent CSS injection.
 
-## Multi-Version Preservation & SEO Hygiene
+---
 
-| Track | Folder | Search Indexing | Canonical Target | Banner |
-| :--- | :--- | :---: | :--- | :---: |
-| **Latest** | `/latest/` | `index, follow` | Self (`/latest/<route>`) | None |
-| **Archived Minor** | `/v0.1/`, `/v0.2/` | `noindex, follow` | `/latest/<route>` | Outdated version banner |
+## Styling & Custom CSS
 
-- **No patch-version bloat**: By default (`"versionGranularity": "minor"`), `v0.1.2` updates `v0.1/` in place rather than generating redundant folders.
-- **Dynamic Version Switcher**: Every page fetches `../versions.json` at runtime, so even frozen archived snapshots list newly released versions automatically.
-- **Rich SEO Metadata**: Emits `<link rel="canonical">`, `robots.txt` (`Allow: /latest/`, `Disallow: /v*/`), `sitemap.xml`, OpenGraph (`og:*`), Twitter Cards, `404.html`, and JSON-LD `TechArticle` structured data.
-- **Rich Rendering**: Built-in Kirana-first syntax highlighting, Mermaid v11 diagrams, GitHub callouts (`[!NOTE]`, `[!TIP]`, `[!WARNING]`), responsive figures, SVG header icons, and zero horizontal scroll on mobile screens.
+KiranaDoc compiles its base theme, sponsor styles, and your `customCssPath` file **once per build** and embeds the result cleanly across all pages. Override any CSS variable inside your `customCssPath`:
+
+```css
+/* docs/custom.css */
+:root {
+  --bg: #0b0f17;
+  --surface: #121826;
+  --accent: #38bdf8;
+}
+
+body.light {
+  --bg: #ffffff;
+  --surface: #f8fafc;
+}
+```
+
+### Custom Footer HTML
+
+Add legal notices, release links, or community badges across every page using `customFooterHtml`:
+
+```json
+{
+  "customFooterHtml": "Released under the <a href=\"https://opensource.org/licenses/MIT\">MIT License</a>."
+}
+```
+
+---
 
 ## Optional Sponsors Showcase (`sponsors`)
 
-KiranaDoc ships with a built-in, **100% opt-in** tiered Sponsors Showcase so open-source maintainers can credit sponsors with logos, links, and taglines simply by editing `kiranadoc.json` (zero HTML/CSS code required). When `sponsors` is omitted or `"enabled": false`, nothing is rendered.
+The tiered Sponsors Showcase is **100% opt-in**. When `sponsors` is omitted or `"enabled": false`, zero sponsor markup is rendered.
 
 ```json
 {
   "sponsors": {
     "enabled": true,
-    "title": "Powered by Our Sponsors",
-    "subtitle": "Independent open-source engineering illuminated by our sponsors and community backers.",
+    "title": "Supported by Our Sponsors",
     "showOnHome": true,
     "showInRightRail": true,
-    "rotateSeconds": 6,
-    "ctaLabel": "Support via Razorpay",
-    "ctaUrl": "https://razorpay.me/@ravikiranabyadarahalli",
-    "corporateLabel": "Sponsor via RV Anveshana",
-    "corporateUrl": "https://rvanveshana.com/contact/",
+    "rotateSeconds": 8,
+    "ctaLabel": "Become a Sponsor",
+    "ctaUrl": "https://github.com/sponsors/your-org",
+    "corporateLabel": "Enterprise Sponsorship",
+    "corporateUrl": "https://example.com/sponsor",
     "items": [
       {
-        "name": "RV Anveshana",
+        "name": "Acme Labs",
         "tier": "platinum",
-        "url": "https://rvanveshana.com",
-        "logo": "https://rvanveshana.com/assets/logos/logo1.svg",
-        "logoDark": "",
-        "showName": true,
-        "tagline": "Founding Sponsor — Open-Source Systems & AI Research"
+        "url": "https://acme.example.com",
+        "logo": "assets/sponsors/acme-light.svg",
+        "logoDark": "assets/sponsors/acme-dark.svg",
+        "showName": true
       },
       {
-        "name": "Local Logo Partner",
+        "name": "Cloud Co",
         "tier": "gold",
-        "url": "https://example.com",
-        "logo": "assets/sponsors/partner.svg",
-        "tagline": "Supports CI & cross-platform testing"
+        "url": "https://cloud.example.com",
+        "logo": "https://cdn.example.com/cloud.png"
       },
       {
         "name": "Community Backer",
@@ -91,9 +135,10 @@ KiranaDoc ships with a built-in, **100% opt-in** tiered Sponsors Showcase so ope
 }
 ```
 
-### Logo Resolution Rules (Remote URLs, Local Assets, or Monogram Fallback)
-- **Remote URLs**: Any `logo` or `logoDark` starting with `https://`, `http://`, `data:`, or `/` is rendered verbatim.
-- **Local Assets**: Any relative path (such as `assets/sponsors/rvanveshana.svg` stored under `docs/assets/sponsors/`) is automatically copied into every version track and resolved cleanly across root and nested pages.
-- **Dark/Light Variants**: Provide both `logo` (light theme) and `logoDark` (dark theme) to swap automatically with the theme toggle.
-- **Logo-less Fallback**: Leave `"logo": ""` to render a crisp styled monogram + wordmark card automatically.
-- **Tiers**: `platinum` / `founding` (featured landing-page card + compact sidebar credit), `gold` (medium cards + sidebar credit), and `silver` / `bronze` / `backer` (compact pill badges).
+### Sponsor Options & Logo Resolution
+
+- **Remote & Local Logos**: URLs beginning with `https://`, `http://`, `/`, or safe `data:image/...` URIs are preserved as-is. Relative paths like `assets/sponsors/acme.svg` are resolved automatically against every page depth (`""` on Home, `"../../"` on nested guides and API pages) and copied losslessly from `assetsDir`.
+- **Automatic Light/Dark Logo Swap**: Specify both `logo` (light theme) and `logoDark` (dark theme) to emit `.ko-logo-light` and `.ko-logo-dark` variants that swap automatically when readers toggle the site theme.
+- **Monogram Fallback**: Leave `"logo": ""` to generate a clean two-letter monogram badge automatically.
+- **Spotlight Rotation (`rotateSeconds`)**: Controls the rotation interval (in seconds, minimum `1`, default `6`) when two or more `platinum`/`founding`/`gold` sponsors appear in the right-rail spotlight.
+- **Tiers**: `platinum` / `founding` (hero showcase + right-rail spotlight), `gold` (grid tiles + right-rail spotlight), and `silver` / `bronze` / `backer` (scrolling community backer strip).

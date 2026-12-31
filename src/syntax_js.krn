@@ -1,43 +1,60 @@
 # kirana: language=en
-## kiranadoc.syntax_js — Client-Side Kirana-First Syntax Highlighter, Mermaid Loader & Search UI.
+## kiranadoc.syntax_js — XSS-Safe Client Search UI, Version Switcher, Syntax Highlighter & Strict Mermaid.
 
-## Builds the compact inline JavaScript powering syntax highlighting, search modal, mobile drawer,
-## theme switching, live version dropdown, and lazy Mermaid v11 rendering.
+from kirana.json import encode as json_encode
+
+def _js_str(val: str) -> str:
+    return json_encode(val).replace("</", "<\\/")
+
+## Builds the compact inline JavaScript powering syntax highlighting, DOM-safe `Ctrl+K` search,
+## mobile navigation drawer, dark/light theme toggle, live version switcher, and strict Mermaid v11.
 ## @param depth_prefix: Relative path prefix to the current version track root (`""` or `"../../"`).
 ## @param track: Current version track label (e.g. `"latest"` or `"v0.1"`).
 ## @param has_mermaid: Whether the page contains at least one `.mermaid` diagram block.
 ## @returns Inline `<script>` HTML block string.
 def render_client_scripts(depth_prefix: str, track: str, has_mermaid: bool) -> str:
+    dp_lit = _js_str(depth_prefix)
+    tr_lit = _js_str(track)
     js = (
-        "const DP='" + depth_prefix + "';"
-        + "let IDX=[];fetch(DP+'search_index.json').then(r=>r.json()).then(d=>IDX=d).catch(()=>{});"
-        + "fetch(DP+'../versions.json').then(r=>r.json()).then(d=>{if(!d||!d.versions)return;const s=document.querySelector('select.ver');if(!s)return;"
-        + "const cur='" + track + "';s.innerHTML=d.versions.map(v=>'<option value=\"'+DP+'../'+v+'/'+'\"'+(v===cur?' selected':'')+'>'+v+'</option>').join('');}).catch(()=>{});"
+        "const DP=" + dp_lit + ";const CUR_VER=" + tr_lit + ";"
+        + "function safeHref(u){const s=String(u||'').trim();const p=s.replace(/[\\u0000-\\u0020\\u007f]+/g,'').toLowerCase();"
+        + "if(p.startsWith('javascript:')||p.startsWith('vbscript:')||p.startsWith('data:'))return '#';return s;}"
+        + "function safeVer(v){const s=String(v||'').trim();return /^[A-Za-z0-9._-]+$/.test(s)?s:'';}"
+        + "let IDX=[];fetch(DP+'search_index.json').then(r=>r.json()).then(d=>{if(Array.isArray(d))IDX=d;}).catch(()=>{});"
+        + "fetch(DP+'../versions.json').then(r=>r.json()).then(d=>{if(!d||!Array.isArray(d.versions))return;const s=document.querySelector('select.ver');if(!s)return;"
+        + "s.textContent='';d.versions.forEach(raw=>{const v=safeVer(raw);if(!v)return;const opt=document.createElement('option');"
+        + "opt.value=DP+'../'+encodeURIComponent(v)+'/';opt.textContent=v;if(v===CUR_VER)opt.selected=true;s.appendChild(opt);});}).catch(()=>{});"
         + "function openSearch(){const m=document.getElementById('search-modal');if(!m)return;m.classList.add('open');const inp=document.getElementById('qm');if(inp){inp.focus();inp.select();}}"
         + "function closeSearch(){const m=document.getElementById('search-modal');if(m)m.classList.remove('open');}"
-        + "function runSearch(v){const box=document.getElementById('search-hits');if(!box)return;const q=v.trim().toLowerCase();"
-        + "if(!q){box.innerHTML='<div class=\"s-empty\">Type to search guides, classes, methods, and functions...</div>';return;}"
-        + "const hits=IDX.filter(x=>(x.title+' '+x.kind+' '+x.summary).toLowerCase().includes(q)).slice(0,15);"
-        + "box.innerHTML=hits.length?hits.map(h=>'<a href=\"'+DP+h.url+'\" onclick=\"closeSearch()\"><strong>'+h.title+'</strong><span class=\"s-kind\">'+h.kind+'</span><small>'+(h.summary||'')+'</small></a>').join(''):'<div class=\"s-empty\">No matching results.</div>';}"
+        + "function setSearchMsg(box,msg){box.textContent='';const d=document.createElement('div');d.className='s-empty';d.textContent=msg;box.appendChild(d);}"
+        + "function runSearch(v){const box=document.getElementById('search-hits');if(!box)return;const q=String(v||'').trim().toLowerCase();"
+        + "if(!q){setSearchMsg(box,'Type to search guides, classes, methods, and functions...');return;}"
+        + "const hits=IDX.filter(x=>(String(x.title||'')+' '+String(x.kind||'')+' '+String(x.summary||'')).toLowerCase().includes(q)).slice(0,15);"
+        + "if(!hits.length){setSearchMsg(box,'No matching results.');return;}"
+        + "box.textContent='';hits.forEach(h=>{const a=document.createElement('a');a.href=safeHref(DP+String(h.url||''));"
+        + "a.addEventListener('click',closeSearch);const st=document.createElement('strong');st.textContent=String(h.title||'');"
+        + "const sp=document.createElement('span');sp.className='s-kind';sp.textContent=String(h.kind||'');"
+        + "const sm=document.createElement('small');sm.textContent=String(h.summary||'');"
+        + "a.appendChild(st);a.appendChild(sp);a.appendChild(sm);box.appendChild(a);});}"
         + "document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openSearch();}else if(e.key==='Escape'){closeSearch();}});"
         + "function copyCode(b){const t=b.nextElementSibling.innerText;navigator.clipboard&&navigator.clipboard.writeText(t);b.innerText='Copied';setTimeout(()=>b.innerText='Copy',1200);}"
         + "function syncThemeIcons(){const l=document.body.classList.contains('light');const sun=document.getElementById('ico-sun');const moon=document.getElementById('ico-moon');if(sun&&moon){sun.style.display=l?'none':'block';moon.style.display=l?'block':'none';}}"
         + "function toggleTheme(){document.body.classList.toggle('light');localStorage.setItem('kd_thm',document.body.classList.contains('light')?'light':'dark');syncThemeIcons();}"
         + "function toggleMenu(){const s=document.querySelector('aside.sidebar');const ov=document.getElementById('nav-overlay');if(s)s.classList.toggle('open');if(ov)ov.classList.toggle('open');}"
         + "if(localStorage.getItem('kd_thm')==='light')document.body.classList.add('light');syncThemeIcons();"
-        + "(function(){const KW=/\\b(def|class|from|import|as|return|if|elif|else|for|in|while|try|except|finally|with|async|await|match|case|raise|pass|break|continue|and|or|not|true|false|none|const|var|fn|pub|struct|enum|export|let|function|SELECT|FROM|WHERE|CREATE|TABLE|INSERT|INTO|VALUES|ORDER|BY|LIMIT|INDEX|ON)\\b/g;"
+        + "(function(){const KW=/\\b(def|class|kriya|roopa|from|import|as|return|if|elif|else|for|in|while|try|except|finally|with|async|await|match|case|raise|pass|break|continue|and|or|not|true|false|none|const|var|fn|pub|struct|enum|export|let|function|SELECT|FROM|WHERE|CREATE|TABLE|INSERT|INTO|VALUES|ORDER|BY|LIMIT|INDEX|ON)\\b/g;"
         + "const TY=/\\b(int|float|str|bool|list|dict|set|tuple|void|any|f32|f64|u8|u32|i32|i64|Signal|App|Element|Model|QuerySet|OnnxSession|ModelHub|VectorIndex|PhashIndex|ImageContext|TestSuite)\\b/g;"
-        + "function hiLine(line,lang){const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');"
-        + "let out='',i=0,n=line.length;"
+        + "function escHtml(s){return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/\"/g,'&quot;').replace(/'/g,'&#39;');}"
+        + "function hiLine(line,lang){let out='',i=0,n=line.length;"
         + "while(i<n){const c=line[i];"
-        + "if((lang!=='css'&&lang!=='json'&&c==='#')||((lang==='zig'||lang==='js'||lang==='ts'||lang==='c'||lang==='css')&&c==='/'&&line[i+1]==='/'&&(i===0||line[i-1]!==':'))){out+='<span class=\"tok-com\">'+esc(line.slice(i))+'</span>';break;}"
-        + "if(c==='\"'||c===\"'\"){let j=i+1;while(j<n&&(line[j]!==c||line[j-1]==='\\\\'))j++;j=Math.min(n,j+1);out+='<span class=\"tok-str\">'+esc(line.slice(i,j))+'</span>';i=j;continue;}"
-        + "if(c==='@'&&/[A-Za-z_]/.test(line[i+1]||'')){let j=i+1;while(j<n&&/[A-Za-z0-9_.]/.test(line[j]))j++;out+='<span class=\"tok-dec\">'+esc(line.slice(i,j))+'</span>';i=j;continue;}"
-        + "if(/[0-9]/.test(c)&&(i===0||!/[A-Za-z0-9_]/.test(line[i-1]))){let j=i+1;while(j<n&&/[0-9a-fA-Fx._]/.test(line[j]))j++;out+='<span class=\"tok-num\">'+esc(line.slice(i,j))+'</span>';i=j;continue;}"
+        + "if((lang!=='css'&&lang!=='json'&&c==='#')||((lang==='zig'||lang==='js'||lang==='ts'||lang==='c'||lang==='css')&&c==='/'&&line[i+1]==='/'&&(i===0||line[i-1]!==':'))){out+='<span class=\"tok-com\">'+escHtml(line.slice(i))+'</span>';break;}"
+        + "if(c==='\"'||c===\"'\"){let j=i+1;while(j<n&&(line[j]!==c||line[j-1]==='\\\\'))j++;j=Math.min(n,j+1);out+='<span class=\"tok-str\">'+escHtml(line.slice(i,j))+'</span>';i=j;continue;}"
+        + "if(c==='@'&&/[A-Za-z_]/.test(line[i+1]||'')){let j=i+1;while(j<n&&/[A-Za-z0-9_.]/.test(line[j]))j++;out+='<span class=\"tok-dec\">'+escHtml(line.slice(i,j))+'</span>';i=j;continue;}"
+        + "if(/[0-9]/.test(c)&&(i===0||!/[A-Za-z0-9_]/.test(line[i-1]))){let j=i+1;while(j<n&&/[0-9a-fA-Fx._]/.test(line[j]))j++;out+='<span class=\"tok-num\">'+escHtml(line.slice(i,j))+'</span>';i=j;continue;}"
         + "if(/[A-Za-z_]/.test(c)){let j=i+1;while(j<n&&/[A-Za-z0-9_]/.test(line[j]))j++;const w=line.slice(i,j);"
-        + "if(KW.test(w)){KW.lastIndex=0;out+='<span class=\"tok-kw\">'+w+'</span>';}else if(TY.test(w)){TY.lastIndex=0;out+='<span class=\"tok-ty\">'+w+'</span>';}"
-        + "else if(line[j]==='('){out+='<span class=\"tok-fn\">'+w+'</span>';}else{out+=esc(w);}i=j;continue;}"
-        + "out+=esc(c);i++;}return out;}"
+        + "if(KW.test(w)){KW.lastIndex=0;out+='<span class=\"tok-kw\">'+escHtml(w)+'</span>';}else if(TY.test(w)){TY.lastIndex=0;out+='<span class=\"tok-ty\">'+escHtml(w)+'</span>';}"
+        + "else if(line[j]==='('){out+='<span class=\"tok-fn\">'+escHtml(w)+'</span>';}else{out+=escHtml(w);}i=j;continue;}"
+        + "out+=escHtml(c);i++;}return out;}"
         + "document.querySelectorAll('pre code').forEach(el=>{const m=(el.className||'').match(/language-([a-z0-9_-]+)/i);const lang=m?m[1].toLowerCase():'kirana';"
         + "if(lang==='text'||lang==='plain')return;const raw=el.textContent||'';el.innerHTML=raw.split('\\n').map(l=>hiLine(l,lang)).join('\\n');});"
         + "const tocLinks=Array.from(document.querySelectorAll('nav.toc a[href^=\"#\"]'));"
@@ -59,7 +76,7 @@ def render_client_scripts(depth_prefix: str, track: str, has_mermaid: bool) -> s
             "<script type=\"module\">"
             + "import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';"
             + "const isLight=document.body.classList.contains('light');"
-            + "mermaid.initialize({startOnLoad:true,theme:isLight?'default':'dark',securityLevel:'loose',fontFamily:'system-ui,sans-serif'});"
+            + "mermaid.initialize({startOnLoad:true,theme:isLight?'default':'dark',securityLevel:'strict',fontFamily:'system-ui,sans-serif'});"
             + "</script>"
         )
         script_tag = script_tag + mermaid_js

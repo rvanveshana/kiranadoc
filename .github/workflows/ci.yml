@@ -1,0 +1,70 @@
+name: CI (Tests & Native Build)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  test-and-build:
+    name: Test & Build (${{ matrix.target }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x86_64
+            ext: ""
+          - os: windows-latest
+            target: windows-x86_64
+            ext: ".exe"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: mlugg/setup-zig@v2
+        with:
+          version: 0.17.1
+      - name: Install KiranaLang toolchain
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _kirana_bin
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            URL="https://github.com/rvanveshana/kiranalang/releases/latest/download/kirana-${{ matrix.target }}.zip"
+            if curl -fsSL "$URL" -o _kirana_pkg.zip; then
+              pwsh -NoProfile -Command "Expand-Archive -Path _kirana_pkg.zip -DestinationPath _kirana_bin -Force"
+            else
+              git clone --depth 1 https://github.com/rvanveshana/kiranalang.git _kiranalang
+              (cd _kiranalang && zig build -Doptimize=ReleaseSafe)
+              cp _kiranalang/zig-out/bin/kirana.exe _kirana_bin/
+              cp -r _kiranalang/lib _kirana_bin/
+            fi
+          else
+            URL="https://github.com/rvanveshana/kiranalang/releases/latest/download/kirana-${{ matrix.target }}.tar.gz"
+            if curl -fsSL "$URL" -o _kirana_pkg.tar.gz; then
+              tar -xzf _kirana_pkg.tar.gz -C _kirana_bin
+            else
+              git clone --depth 1 https://github.com/rvanveshana/kiranalang.git _kiranalang
+              (cd _kiranalang && zig build -Doptimize=ReleaseSafe)
+              cp _kiranalang/zig-out/bin/kirana _kirana_bin/
+              cp -r _kiranalang/lib _kirana_bin/
+            fi
+          fi
+      - name: Run Unit & End-to-End Tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./_kirana_bin/kirana${{ matrix.ext }} test
+      - name: Build & Smoke-Test Native Binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          ./_kirana_bin/kirana${{ matrix.ext }} build
+          ./dist/kiranadoc${{ matrix.ext }} --help
+          ./dist/kiranadoc${{ matrix.ext }} --config kiranadoc.json --out site_ci
+          test -f site_ci/latest/index.html
+          test -f site_ci/robots.txt
+          test -f site_ci/sitemap.xml
+          test -f site_ci/versions.json
+          rm -rf site_ci

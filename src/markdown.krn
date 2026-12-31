@@ -1,63 +1,36 @@
 # kirana: language=en
-## kiranadoc.markdown — GFM Markdown Renderer with Badges, Figures, Mermaid, Callouts & Anchors.
+## kiranadoc.markdown — Block-Level GFM Renderer with Mermaid, Callouts, Tables, Figures & TOC.
 ##
-## Supports linked badges (`[![alt](img)](url)`), responsive figures with captions,
-## Mermaid diagrams (`mermaid` fenced blocks), GitHub callouts, tables, ordered/unordered lists,
-## stable heading anchor IDs, TOC extraction, and internal `.md` -> trailing-slash route rewriting.
+## Supports fenced code blocks (flushing unclosed fences at EOF), Mermaid diagrams, GitHub
+## callouts with inline text preservation, strict GFM separator-row tables, ordered and
+## unordered lists, deduplicated Unicode heading anchors, and SEO summary extraction.
 
 from kirana.regex import compile
+from utils import starts_with, esc_html
+from markdown_inline import heading_slug, unique_slug, resolve_img, render_inline
 
-## Escapes HTML special characters (`&`, `<`, `>`, `"`) safely.
-## @param s: Raw string.
-## @returns HTML-escaped string.
-def esc_html(s: str) -> str:
-    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
-
-def _sw(s: str, p: str) -> bool:
-    return s.length() >= p.length() and s[0 : p.length()] == p
-
-def _ew(s: str, suf: str) -> bool:
-    return s.length() >= suf.length() and s[s.length() - suf.length() : s.length()] == suf
-
-## Produces a URL-safe anchor slug for Markdown headings and routes.
-## @param title: Plain heading or file stem text.
-## @returns Lowercase hyphen-separated slug.
-def heading_slug(title: str) -> str:
-    low = title.strip().lower()
-    out = []
-    i = 0
-    prev_dash = false
-    while i < low.length():
-        ch = low[i : i + 1]
-        b = ch[0]
-        is_alnum = (b >= 97 and b <= 122) or (b >= 48 and b <= 57)
-        if is_alnum:
-            out.append(ch)
-            prev_dash = false
-        elif not prev_dash and out.length() > 0:
-            out.append("-")
-            prev_dash = true
-        i = i + 1
-    res = "".join(out)
-    while res.length() > 0 and res[res.length() - 1 : res.length()] == "-":
-        res = res[0 : res.length() - 1]
-    return res if res != "" else "section"
+_RE_OL = compile(r"^[0-9]+\.\s+(.+)$")
+_RE_FIG = compile(r"^!\[([^\]]*)\]\(([^)]+)\)$")
+_RE_CALLOUT = compile(r"^>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s+(.*))?$")
+_RE_SEP_CELL = compile(r"^:?-{1,}:?$")
 
 ## Extracts the first plain-text paragraph from Markdown for page-specific SEO meta descriptions.
 ## @param md: Markdown source string.
-## @param fallback: Fallback description if none found.
-## @returns Concise 160-char SEO description string.
+## @param fallback: Fallback description if no suitable paragraph is found.
+## @returns Concise 160-character SEO description string.
 def extract_summary(md: str, fallback: str) -> str:
     lines = md.replace("\r\n", "\n").split("\n")
     in_code = false
     for ln in lines:
         t = ln.strip()
-        if _sw(t, "```"):
+        if starts_with(t, "```"):
             in_code = not in_code
             continue
-        if in_code or t == "" or _sw(t, "#") or _sw(t, "![") or _sw(t, "[![") or _sw(t, "|") or _sw(t, "---") or _sw(t, ">"):
-            continue
-        if _sw(t, "**Author:**"):
+        if (
+            in_code or t == "" or starts_with(t, "#") or starts_with(t, "![")
+            or starts_with(t, "[![") or starts_with(t, "|") or starts_with(t, "---")
+            or starts_with(t, ">") or starts_with(t, "**Author:**")
+        ):
             continue
         clean = t.replace("**", "").replace("`", "").replace("*", "")
         if clean.length() > 158:
@@ -66,180 +39,53 @@ def extract_summary(md: str, fallback: str) -> str:
             return clean
     return fallback
 
-## Extracts H2 and H3 headings from a Markdown document for right-hand Table of Contents rendering.
+## Extracts H2 and H3 headings from a Markdown document with deduplicated anchor IDs.
 ## @param md: Markdown document string.
-## @returns List of `{level, title, id}` dictionaries.
+## @returns List of `{level, title, id}` dictionaries matching `render_markdown()` anchors.
 def extract_toc(md: str) -> list:
     lines = md.replace("\r\n", "\n").split("\n")
     toc = []
+    seen = {}
     in_code = false
     for ln in lines:
         t = ln.strip()
-        if _sw(t, "```"):
+        if starts_with(t, "```"):
             in_code = not in_code
             continue
         if in_code:
             continue
-        if _sw(t, "### "):
+        if starts_with(t, "### "):
             title = t[4 : t.length()].strip().replace("`", "")
-            toc.append({"level": 3, "title": title, "id": heading_slug(title)})
-        elif _sw(t, "## "):
+            toc.append({"level": 3, "title": title, "id": unique_slug(title, seen)})
+        elif starts_with(t, "## "):
             title = t[3 : t.length()].strip().replace("`", "")
-            toc.append({"level": 2, "title": title, "id": heading_slug(title)})
+            toc.append({"level": 2, "title": title, "id": unique_slug(title, seen)})
     return toc
 
-def _resolve_href(href: str, depth_prefix: str) -> str:
-    h = href.strip()
-    if _sw(h, "http://") or _sw(h, "https://") or _sw(h, "#") or _sw(h, "mailto:"):
-        return h
-    if _ew(h, ".md"):
-        clean = h.replace("\\", "/")
-        if _sw(clean, "./"):
-            clean = clean[2 : clean.length()]
-        if _sw(clean, "docs/"):
-            clean = clean[5 : clean.length()]
-        stem_part = clean[0 : clean.length() - 3]
-        return depth_prefix + "guides/" + heading_slug(stem_part) + "/"
-    return h
+def _is_table_sep_row(t: str) -> bool:
+    cells = t.split("|")
+    if cells.length() < 3:
+        return false
+    c = 1
+    found = 0
+    while c < cells.length() - 1:
+        cell = cells[c].strip()
+        if cell == "" or _RE_SEP_CELL.full_match(cell) == none:
+            return false
+        found = found + 1
+        c = c + 1
+    return found > 0
 
-def _resolve_img(src: str, depth_prefix: str) -> str:
-    s = src.strip()
-    if _sw(s, "http://") or _sw(s, "https://") or _sw(s, "data:"):
-        return s
-    clean = s.replace("\\", "/")
-    while _sw(clean, "./") or _sw(clean, "../"):
-        if _sw(clean, "./"):
-            clean = clean[2 : clean.length()]
-        else:
-            clean = clean[3 : clean.length()]
-    if _sw(clean, "docs/assets/"):
-        clean = clean[5 : clean.length()]
-    if _sw(clean, "assets/"):
-        return depth_prefix + clean
-    return depth_prefix + "assets/" + clean
-
-## Renders inline Markdown (`code`, bold, italic, links, badges) into HTML for KDoc `@param` and `@returns`.
-## @param raw: Inline Markdown text.
-## @param depth_prefix: Relative path prefix to current track root.
-## @returns Rendered inline HTML string.
-def render_inline(raw: str, depth_prefix: str = "") -> str:
-    return _inline_md(raw, depth_prefix)
-
-def _inline_md(raw: str, depth_prefix: str) -> str:
-    out = raw
-    tokens = []
-
-    # Step 0: Protect inline code `...` FIRST so `[![alt](img)](url)` or `docs/*.md` inside backticks is NEVER parsed!
-    re_code = compile(r"`([^`]+?)`")
-    ms = re_code.find_all(out)
-    if ms.length() > 0:
-        parts = []
-        last = 0
-        for m in ms:
-            parts.append(out[last : m.start(0)])
-            idx = tokens.length()
-            tokens.append("<code>" + esc_html(m.group(1)) + "</code>")
-            parts.append("@@KD_TOK_" + str(idx) + "@@")
-            last = m.end(0)
-        parts.append(out[last : out.length()])
-        out = "".join(parts)
-
-    # Step 1: Linked badge images [![alt](img)](href)
-    re_badge = compile(r"\[!\[([^\]]*)\]\(([^)]+)\)\]\(([^)]+)\)")
-    bm = re_badge.find_all(out)
-    if bm.length() > 0:
-        parts = []
-        last = 0
-        for m in bm:
-            parts.append(out[last : m.start(0)])
-            idx = tokens.length()
-            img_u = esc_html(_resolve_img(m.group(2), depth_prefix))
-            href_u = esc_html(_resolve_href(m.group(3), depth_prefix))
-            alt_t = esc_html(m.group(1))
-            ext = " target=\"_blank\" rel=\"noopener\"" if _sw(m.group(3), "http") else ""
-            tokens.append("<a class=\"badge-link\" href=\"" + href_u + "\"" + ext + "><img src=\"" + img_u + "\" alt=\"" + alt_t + "\" loading=\"lazy\"></a>")
-            parts.append("@@KD_TOK_" + str(idx) + "@@")
-            last = m.end(0)
-        parts.append(out[last : out.length()])
-        out = "".join(parts)
-
-    # Step 2: Standalone images ![alt](img)
-    re_img = compile(r"!\[([^\]]*)\]\(([^)]+)\)")
-    im = re_img.find_all(out)
-    if im.length() > 0:
-        parts = []
-        last = 0
-        for m in im:
-            parts.append(out[last : m.start(0)])
-            idx = tokens.length()
-            img_u = esc_html(_resolve_img(m.group(2), depth_prefix))
-            alt_t = esc_html(m.group(1))
-            tokens.append("<img class=\"doc-img\" src=\"" + img_u + "\" alt=\"" + alt_t + "\" loading=\"lazy\">")
-            parts.append("@@KD_TOK_" + str(idx) + "@@")
-            last = m.end(0)
-        parts.append(out[last : out.length()])
-        out = "".join(parts)
-
-    # Step 3: Escape remaining HTML safely
-    out = esc_html(out)
-
-    # Step 5: Links [text](url)
-    re_link = compile(r"\[([^\]]+)\]\(([^)]+)\)")
-    ls = re_link.find_all(out)
-    if ls.length() > 0:
-        parts = []
-        last = 0
-        for m in ls:
-            parts.append(out[last : m.start(0)])
-            href_u = _resolve_href(m.group(2), depth_prefix)
-            ext = " target=\"_blank\" rel=\"noopener\"" if _sw(href_u, "http") else ""
-            parts.append("<a href=\"" + href_u + "\"" + ext + ">" + m.group(1) + "</a>")
-            last = m.end(0)
-        parts.append(out[last : out.length()])
-        out = "".join(parts)
-
-    # Step 6: Bold **...** and Italic *...*
-    re_bold = compile(r"\*\*([^*]+?)\*\*")
-    bs = re_bold.find_all(out)
-    if bs.length() > 0:
-        parts = []
-        last = 0
-        for m in bs:
-            parts.append(out[last : m.start(0)])
-            parts.append("<strong>" + m.group(1) + "</strong>")
-            last = m.end(0)
-        parts.append(out[last : out.length()])
-        out = "".join(parts)
-
-    re_em = compile(r"\*([^*\s][^*]*?)\*")
-    es = re_em.find_all(out)
-    if es.length() > 0:
-        parts = []
-        last = 0
-        for m in es:
-            parts.append(out[last : m.start(0)])
-            parts.append("<em>" + m.group(1) + "</em>")
-            last = m.end(0)
-        parts.append(out[last : out.length()])
-        out = "".join(parts)
-
-    # Step 7: Restore preserved badge/image HTML tokens
-    ti = 0
-    while ti < tokens.length():
-        out = out.replace("@@KD_TOK_" + str(ti) + "@@", tokens[ti])
-        ti = ti + 1
-    return out
-
-def _callout_kind(t: str) -> str:
-    if _sw(t, "> [!NOTE]"):
-        return "note"
-    if _sw(t, "> [!TIP]"):
-        return "tip"
-    if _sw(t, "> [!IMPORTANT]"):
-        return "important"
-    if _sw(t, "> [!WARNING]") or _sw(t, "> [!CAUTION]"):
-        return "warning"
-    return ""
+def _render_code_block(code_lang: str, code_buf: list) -> str:
+    code_body = "\n".join(code_buf)
+    if code_lang == "mermaid":
+        return "<div class=\"mermaid-card\"><div class=\"mermaid\">" + esc_html(code_body) + "</div></div>"
+    lbl = code_lang if code_lang != "" else "kirana"
+    return (
+        "<div class=\"code-wrap\"><span class=\"code-lang\">" + esc_html(lbl) + "</span>"
+        + "<button class=\"copy-btn\" onclick=\"copyCode(this)\">Copy</button>"
+        + "<pre><code class=\"language-" + esc_html(lbl) + "\">" + esc_html(code_body) + "</code></pre></div>"
+    )
 
 ## Renders GitHub-Flavored Markdown into semantic HTML with Mermaid, callouts, figures, and anchors.
 ## @param md: Markdown document string.
@@ -248,6 +94,7 @@ def _callout_kind(t: str) -> str:
 def render_markdown(md: str, depth_prefix: str = "") -> str:
     lines = md.replace("\r\n", "\n").split("\n")
     out = []
+    seen_slugs = {}
     in_code = false
     code_lang = ""
     code_buf = []
@@ -255,15 +102,13 @@ def render_markdown(md: str, depth_prefix: str = "") -> str:
     in_ol = false
     in_table = false
     in_callout = false
-    re_ol = compile(r"^[0-9]+\.\s+(.+)$")
-    re_fig = compile(r"^!\[([^\]]*)\]\(([^)]+)\)$")
 
     i = 0
     n = lines.length()
     while i < n:
         ln = lines[i]
         t = ln.strip()
-        if _sw(t, "```"):
+        if starts_with(t, "```"):
             if in_ul:
                 out.append("</ul>")
                 in_ul = false
@@ -282,12 +127,8 @@ def render_markdown(md: str, depth_prefix: str = "") -> str:
                 code_buf = []
             else:
                 in_code = false
-                code_body = "\n".join(code_buf)
-                if code_lang == "mermaid":
-                    out.append("<div class=\"mermaid-card\"><div class=\"mermaid\">" + esc_html(code_body) + "</div></div>")
-                else:
-                    lbl = code_lang if code_lang != "" else "kirana"
-                    out.append("<div class=\"code-wrap\"><span class=\"code-lang\">" + esc_html(lbl) + "</span><button class=\"copy-btn\" onclick=\"copyCode(this)\">Copy</button><pre><code class=\"language-" + esc_html(lbl) + "\">" + esc_html(code_body) + "</code></pre></div>")
+                out.append(_render_code_block(code_lang, code_buf))
+                code_buf = []
             i = i + 1
             continue
         if in_code:
@@ -295,18 +136,22 @@ def render_markdown(md: str, depth_prefix: str = "") -> str:
             i = i + 1
             continue
 
-        # GitHub Callouts
-        ck = _callout_kind(t)
-        if ck != "":
+        mc = _RE_CALLOUT.match(t, 0)
+        if mc != none:
             if in_callout:
                 out.append("</div>")
             in_callout = true
-            out.append("<div class=\"callout callout-" + ck + "\"><div class=\"callout-title\">" + ck.upper() + "</div>")
+            raw_kind = mc.group(1).lower()
+            ck = "warning" if raw_kind == "caution" else raw_kind
+            out.append("<div class=\"callout callout-" + ck + "\"><div class=\"callout-title\">" + raw_kind.upper() + "</div>")
+            rest = mc.group(2) if mc.group(2) != none else ""
+            if rest.strip() != "":
+                out.append("<p>" + render_inline(rest.strip(), depth_prefix) + "</p>")
             i = i + 1
             continue
         if in_callout:
-            if _sw(t, "> "):
-                out.append("<p>" + _inline_md(t[2 : t.length()], depth_prefix) + "</p>")
+            if starts_with(t, "> "):
+                out.append("<p>" + render_inline(t[2 : t.length()], depth_prefix) + "</p>")
                 i = i + 1
                 continue
             elif t == ">":
@@ -316,8 +161,7 @@ def render_markdown(md: str, depth_prefix: str = "") -> str:
                 out.append("</div>")
                 in_callout = false
 
-        # Tables
-        if _sw(t, "|") and t.length() > 2:
+        if starts_with(t, "|") and t.length() > 2:
             if in_ul:
                 out.append("</ul>")
                 in_ul = false
@@ -325,20 +169,20 @@ def render_markdown(md: str, depth_prefix: str = "") -> str:
                 out.append("</ol>")
                 in_ol = false
             cells = t.split("|")
-            is_sep = t.find("---") >= 0
+            is_sep = _is_table_sep_row(t)
             if not in_table:
                 in_table = true
                 out.append("<div class=\"table-wrap\"><table><thead><tr>")
                 c = 1
                 while c < cells.length() - 1:
-                    out.append("<th>" + _inline_md(cells[c].strip(), depth_prefix) + "</th>")
+                    out.append("<th>" + render_inline(cells[c].strip(), depth_prefix) + "</th>")
                     c = c + 1
                 out.append("</tr></thead><tbody>")
             elif not is_sep:
                 out.append("<tr>")
                 c = 1
                 while c < cells.length() - 1:
-                    out.append("<td>" + _inline_md(cells[c].strip(), depth_prefix) + "</td>")
+                    out.append("<td>" + render_inline(cells[c].strip(), depth_prefix) + "</td>")
                     c = c + 1
                 out.append("</tr>")
             i = i + 1
@@ -347,28 +191,26 @@ def render_markdown(md: str, depth_prefix: str = "") -> str:
             out.append("</tbody></table></div>")
             in_table = false
 
-        # Unordered Lists
-        if _sw(t, "- ") or _sw(t, "* "):
+        if starts_with(t, "- ") or starts_with(t, "* "):
             if in_ol:
                 out.append("</ol>")
                 in_ol = false
             if not in_ul:
                 in_ul = true
                 out.append("<ul>")
-            out.append("<li>" + _inline_md(t[2 : t.length()], depth_prefix) + "</li>")
+            out.append("<li>" + render_inline(t[2 : t.length()], depth_prefix) + "</li>")
             i = i + 1
             continue
         elif in_ul:
             out.append("</ul>")
             in_ul = false
 
-        # Ordered Lists
-        mo = re_ol.match(t)
+        mo = _RE_OL.match(t, 0)
         if mo != none:
             if not in_ol:
                 in_ol = true
                 out.append("<ol>")
-            out.append("<li>" + _inline_md(mo.group(1), depth_prefix) + "</li>")
+            out.append("<li>" + render_inline(mo.group(1), depth_prefix) + "</li>")
             i = i + 1
             continue
         elif in_ol:
@@ -379,40 +221,45 @@ def render_markdown(md: str, depth_prefix: str = "") -> str:
             i = i + 1
             continue
 
-        # Standalone figure image ![Caption](assets/img.png)
-        mf = re_fig.match(t)
+        mf = _RE_FIG.match(t, 0)
         if mf != none:
             cap = esc_html(mf.group(1))
-            src_u = esc_html(_resolve_img(mf.group(2), depth_prefix))
+            src_u = esc_html(resolve_img(mf.group(2), depth_prefix))
             cap_html = ("<figcaption>" + cap + "</figcaption>") if cap != "" else ""
-            out.append("<figure class=\"doc-figure\"><img src=\"" + src_u + "\" alt=\"" + cap + "\" loading=\"lazy\">" + cap_html + "</figure>")
+            out.append(
+                "<figure class=\"doc-figure\"><img src=\"" + src_u + "\" alt=\"" + cap + "\" loading=\"lazy\">"
+                + cap_html + "</figure>"
+            )
             i = i + 1
             continue
 
-        # Badge row paragraphs
-        if _sw(t, "[!["):
-            out.append("<div class=\"badge-row\">" + _inline_md(t, depth_prefix) + "</div>")
+        if starts_with(t, "[!["):
+            out.append("<div class=\"badge-row\">" + render_inline(t, depth_prefix) + "</div>")
             i = i + 1
             continue
 
-        if _sw(t, "#### "):
-            out.append("<h4>" + _inline_md(t[5 : t.length()], depth_prefix) + "</h4>")
-        elif _sw(t, "### "):
+        if starts_with(t, "#### "):
+            out.append("<h4>" + render_inline(t[5 : t.length()], depth_prefix) + "</h4>")
+        elif starts_with(t, "### "):
             h = t[4 : t.length()].strip()
-            out.append("<h3 id=\"" + heading_slug(h) + "\">" + _inline_md(h, depth_prefix) + "</h3>")
-        elif _sw(t, "## "):
+            hid = unique_slug(h.replace("`", ""), seen_slugs)
+            out.append("<h3 id=\"" + esc_html(hid) + "\">" + render_inline(h, depth_prefix) + "</h3>")
+        elif starts_with(t, "## "):
             h = t[3 : t.length()].strip()
-            out.append("<h2 id=\"" + heading_slug(h) + "\">" + _inline_md(h, depth_prefix) + "</h2>")
-        elif _sw(t, "# "):
-            out.append("<h1>" + _inline_md(t[2 : t.length()], depth_prefix) + "</h1>")
-        elif _sw(t, "> "):
-            out.append("<blockquote>" + _inline_md(t[2 : t.length()], depth_prefix) + "</blockquote>")
+            hid = unique_slug(h.replace("`", ""), seen_slugs)
+            out.append("<h2 id=\"" + esc_html(hid) + "\">" + render_inline(h, depth_prefix) + "</h2>")
+        elif starts_with(t, "# "):
+            out.append("<h1>" + render_inline(t[2 : t.length()], depth_prefix) + "</h1>")
+        elif starts_with(t, "> "):
+            out.append("<blockquote>" + render_inline(t[2 : t.length()], depth_prefix) + "</blockquote>")
         elif t == "---":
             out.append("<hr/>")
         else:
-            out.append("<p>" + _inline_md(t, depth_prefix) + "</p>")
+            out.append("<p>" + render_inline(t, depth_prefix) + "</p>")
         i = i + 1
 
+    if in_code:
+        out.append(_render_code_block(code_lang, code_buf))
     if in_ul:
         out.append("</ul>")
     if in_ol:

@@ -1,36 +1,31 @@
 # kirana: language=en
-## kiranadoc.sponsors — Kirana Solar-Orbit Obsidian Sponsor Gallery & Minimal Right-Rail Spotlight.
+## kiranadoc.sponsors — Opt-In Sponsor Gallery & Right-Rail Spotlight.
 ##
-## Renders an editorial, gallery-grade dark obsidian Sponsor Showcase cleanly at the bottom of
-## the documentation landing page (with concentric animated solar orbits, magnetic 3D tilt,
-## cursor-tracking Kirana sunbeam glow, and zero text clutter), plus a calm, logo-forward
-## Right-Rail Spotlight below `ON THIS PAGE` across all guide and API pages.
+## Renders an editorial dark obsidian Sponsor Showcase at the bottom of the landing page
+## plus a rotating Right-Rail Spotlight below `ON THIS PAGE` and compact mobile strip.
+## Zero personal or third-party branding is hardcoded: everything is driven by `kiranadoc.json`.
 
-from markdown import esc_html
+from utils import starts_with, esc_html, clean_json_escapes, sanitize_href, sanitize_img_src
 
-def _sw(s: str, p: str) -> bool:
-    return s.length() >= p.length() and s[0 : p.length()] == p
-
-## Resolves a sponsor logo path—preserving remote `http://`, `https://`, and `data:` URLs verbatim
-## while prefixing local asset paths with `depth_prefix`.
+## Resolves a sponsor logo path, preserving safe remote/data URLs while prefixing local assets.
 ## @param src: Raw logo URL or local relative path from `kiranadoc.json`.
 ## @param depth_prefix: Relative path prefix to the current version track root (`""` or `"../../"`).
-## @returns Resolved image `src` string (or `""` if empty).
+## @returns Resolved image `src` string (or `""` if empty or blocked).
 def resolve_sponsor_logo(src: str, depth_prefix: str) -> str:
-    s = src.strip()
+    s = sanitize_img_src(src)
     if s == "":
         return ""
-    if _sw(s, "http://") or _sw(s, "https://") or _sw(s, "data:") or _sw(s, "/"):
+    if starts_with(s, "http://") or starts_with(s, "https://") or starts_with(s, "data:") or starts_with(s, "/"):
         return s
     clean = s.replace("\\", "/")
-    while _sw(clean, "./") or _sw(clean, "../"):
-        if _sw(clean, "./"):
+    while starts_with(clean, "./") or starts_with(clean, "../"):
+        if starts_with(clean, "./"):
             clean = clean[2 : clean.length()]
         else:
             clean = clean[3 : clean.length()]
-    if _sw(clean, "docs/assets/"):
+    if starts_with(clean, "docs/assets/"):
         clean = clean[5 : clean.length()]
-    if _sw(clean, "assets/"):
+    if starts_with(clean, "assets/"):
         return depth_prefix + clean
     return depth_prefix + "assets/" + clean
 
@@ -49,14 +44,7 @@ def _monogram(name: str) -> str:
 
 def _get_str(d: dict, key: str, fallback: str) -> str:
     if d.contains(key):
-        val = (
-            str(d[key])
-            .replace("\\u0026", "&")
-            .replace("\\u003c", "<")
-            .replace("\\u003e", ">")
-            .replace("\\u0027", "'")
-            .strip()
-        )
+        val = clean_json_escapes(str(d[key])).strip()
         if val != "":
             return val
     return fallback
@@ -65,6 +53,16 @@ def _get_bool(d: dict, key: str, fallback: bool) -> bool:
     if d.contains(key):
         return d[key] == true
     return fallback
+
+def _get_rot_ms(sp: dict) -> int:
+    sec = 6
+    if sp.contains("rotateSeconds"):
+        raw = sp["rotateSeconds"]
+        if type(raw) == "int" or type(raw) == "float":
+            v = int(raw)
+            if v >= 1:
+                sec = v
+    return sec * 1000
 
 def _is_enabled(cfg: dict) -> bool:
     if not cfg.contains("sponsors"):
@@ -78,20 +76,26 @@ def _render_logo_img(item: dict, depth_prefix: str, img_cls: str) -> str:
     name = esc_html(_get_str(item, "name", "Sponsor"))
     logo = resolve_sponsor_logo(_get_str(item, "logo", ""), depth_prefix)
     logo_dark = resolve_sponsor_logo(_get_str(item, "logoDark", ""), depth_prefix)
-    if logo == "":
-        return ""
+    if logo != "" and logo_dark != "":
+        return (
+            "<img class=\"" + img_cls + " ko-logo-light\" src=\"" + esc_html(logo) + "\" alt=\"" + name + "\" loading=\"lazy\">"
+            + "<img class=\"" + img_cls + " ko-logo-dark\" src=\"" + esc_html(logo_dark) + "\" alt=\"" + name + "\" loading=\"lazy\">"
+        )
     if logo_dark != "":
         return "<img class=\"" + img_cls + "\" src=\"" + esc_html(logo_dark) + "\" alt=\"" + name + "\" loading=\"lazy\">"
-    return "<img class=\"" + img_cls + "\" src=\"" + esc_html(logo) + "\" alt=\"" + name + "\" loading=\"lazy\">"
+    if logo != "":
+        return "<img class=\"" + img_cls + "\" src=\"" + esc_html(logo) + "\" alt=\"" + name + "\" loading=\"lazy\">"
+    return ""
 
 ## Returns the primary sponsorship URL configured in `sponsors.ctaUrl` (or `""` if disabled).
 ## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
-## @returns Primary sponsor CTA URL string.
+## @returns Sanitized primary sponsor CTA URL string.
 def get_sponsor_cta_url(cfg: dict) -> str:
     if not _is_enabled(cfg):
         return ""
     sp = cfg["sponsors"]
-    return _get_str(sp, "ctaUrl", "")
+    raw = _get_str(sp, "ctaUrl", "")
+    return sanitize_href(raw) if raw != "" else ""
 
 ## Reports whether the sticky right-rail Sponsor Spotlight should be shown on documentation pages.
 ## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
@@ -104,17 +108,17 @@ def has_right_rail_sponsors(cfg: dict) -> bool:
 
 ## Appends the Kirana Solar-Orbit Sponsor Gallery cleanly at the bottom of the landing page.
 ## @param body_html: Rendered landing page HTML body.
-## @param stage_html: Rendered Kirana Solar-Orbit Gallery HTML.
+## @param stage_html: Rendered Sponsor Gallery HTML.
 ## @returns Combined HTML string with bottom architectural showcase placement.
 def inject_home_stage(body_html: str, stage_html: str) -> str:
     if stage_html == "":
         return body_html
     return body_html + "\n" + stage_html
 
-## Renders the editorial Kirana Solar-Orbit Obsidian Sponsor Gallery for the bottom of the Home page.
+## Renders the editorial Obsidian Sponsor Gallery for the bottom of the Home page.
 ## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
 ## @param depth_prefix: Relative path prefix (`""` on Home).
-## @returns HTML string for the Obsidian Solar-Orbit Gallery, or `""` when disabled.
+## @returns HTML string for the Sponsor Gallery, or `""` when disabled.
 def render_sponsors_home_html(cfg: dict, depth_prefix: str) -> str:
     if not _is_enabled(cfg):
         return ""
@@ -122,11 +126,13 @@ def render_sponsors_home_html(cfg: dict, depth_prefix: str) -> str:
     if not _get_bool(sp, "showOnHome", true):
         return ""
 
-    title = esc_html(_get_str(sp, "title", "Illuminated by Our Sponsors"))
-    cta_lbl = esc_html(_get_str(sp, "ctaLabel", "Back via Razorpay"))
-    cta_url = _get_str(sp, "ctaUrl", "")
-    corp_lbl = esc_html(_get_str(sp, "corporateLabel", "Partner via RV Anveshana"))
-    corp_url = _get_str(sp, "corporateUrl", str(cfg["sponsorUrl"]))
+    title = esc_html(_get_str(sp, "title", "Supported by Our Sponsors"))
+    cta_lbl = esc_html(_get_str(sp, "ctaLabel", "Become a Sponsor"))
+    cta_raw = _get_str(sp, "ctaUrl", "")
+    cta_url = sanitize_href(cta_raw) if cta_raw != "" else ""
+    corp_lbl = esc_html(_get_str(sp, "corporateLabel", "Corporate Sponsorship"))
+    corp_raw = _get_str(sp, "corporateUrl", str(cfg["sponsorUrl"]))
+    corp_url = sanitize_href(corp_raw) if corp_raw != "" else ""
     items = sp["items"] if sp.contains("items") else []
 
     plat = []
@@ -157,7 +163,7 @@ def render_sponsors_home_html(cfg: dict, depth_prefix: str) -> str:
         out.append("<div class=\"ko-orbit-row\">")
         for it in plat:
             nm = esc_html(_get_str(it, "name", "Sponsor"))
-            u = esc_html(_get_str(it, "url", "#"))
+            u = esc_html(sanitize_href(_get_str(it, "url", "#")))
             show_name = _get_bool(it, "showName", true)
             img = _render_logo_img(it, depth_prefix, "ko-emblem")
             core = img if img != "" else ("<span class=\"ko-mono\">" + esc_html(_monogram(_get_str(it, "name", "SP"))) + "</span>")
@@ -185,7 +191,7 @@ def render_sponsors_home_html(cfg: dict, depth_prefix: str) -> str:
         out.append("<div class=\"ko-gold-wrap\"><div class=\"ko-sub-lbl\">GOLD SPONSORS</div><div class=\"ko-gold-grid\">")
         for it in gold:
             nm = esc_html(_get_str(it, "name", "Sponsor"))
-            u = esc_html(_get_str(it, "url", "#"))
+            u = esc_html(sanitize_href(_get_str(it, "url", "#")))
             img = _render_logo_img(it, depth_prefix, "ko-gold-logo")
             inner = img if img != "" else ("<span class=\"ko-mono-sm\">" + esc_html(_monogram(_get_str(it, "name", "SP"))) + "</span>")
             out.append("<a class=\"ko-gold-tile\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\">" + inner + "<span>" + nm + "</span></a>")
@@ -196,7 +202,7 @@ def render_sponsors_home_html(cfg: dict, depth_prefix: str) -> str:
         bp = []
         for it in backers:
             nm = esc_html(_get_str(it, "name", "Backer"))
-            u = esc_html(_get_str(it, "url", "#"))
+            u = esc_html(sanitize_href(_get_str(it, "url", "#")))
             img = _render_logo_img(it, depth_prefix, "ko-av")
             av = img if img != "" else ("<span class=\"ko-av-t\">" + esc_html(_monogram(_get_str(it, "name", "BK"))) + "</span>")
             bp.append("<a class=\"ko-backer\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\">" + av + "<span>" + nm + "</span></a>")
@@ -214,7 +220,7 @@ def render_sponsors_home_html(cfg: dict, depth_prefix: str) -> str:
     out.append("</div></section>")
     return "\n".join(out)
 
-## Renders a calm, logo-forward obsidian Right-Rail Spotlight right below `ON THIS PAGE`.
+## Renders a logo-forward obsidian Right-Rail Spotlight below `ON THIS PAGE`.
 ## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
 ## @param depth_prefix: Relative path prefix to the current version track root.
 ## @returns HTML string for the right-rail spotlight, or `""` when disabled.
@@ -230,15 +236,17 @@ def render_sponsors_beacon_html(cfg: dict, depth_prefix: str) -> str:
         tier = _get_str(it, "tier", "backer").lower()
         if tier == "platinum" or tier == "founding" or tier == "gold":
             featured.append(it)
-    cta_url = _get_str(sp, "ctaUrl", str(cfg["sponsorUrl"]))
+    cta_raw = _get_str(sp, "ctaUrl", str(cfg["sponsorUrl"]))
+    cta_url = sanitize_href(cta_raw) if cta_raw != "" else ""
     if featured.length() == 0 and cta_url == "":
         return ""
 
-    out = ["<div class=\"ko-rail\" data-kp-rot=\"6000\">", "<div class=\"ko-rail-lbl\">SPONSORED BY</div>"]
+    rot_ms = _get_rot_ms(sp)
+    out = ["<div class=\"ko-rail\" data-kp-rot=\"" + str(rot_ms) + "\">", "<div class=\"ko-rail-lbl\">SPONSORED BY</div>"]
     idx = 0
     for it in featured:
         nm = esc_html(_get_str(it, "name", "Sponsor"))
-        u = esc_html(_get_str(it, "url", "#"))
+        u = esc_html(sanitize_href(_get_str(it, "url", "#")))
         tr = esc_html(_get_str(it, "tier", "platinum").upper())
         img = _render_logo_img(it, depth_prefix, "ko-rail-logo")
         med = img if img != "" else ("<span class=\"ko-mono-sm\">" + esc_html(_monogram(_get_str(it, "name", "SP"))) + "</span>")
@@ -267,7 +275,7 @@ def render_sponsors_beacon_html(cfg: dict, depth_prefix: str) -> str:
     out.append("</div>")
     return "\n".join(out)
 
-## Renders a sleek compact dark sponsor strip above the footer on mobile viewports (< 1120px).
+## Renders a compact dark sponsor strip above the footer on mobile viewports (< 1120px).
 ## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
 ## @param depth_prefix: Relative path prefix to the current version track root.
 ## @returns HTML string for the compact mobile sponsor strip, or `""` when disabled.
@@ -283,30 +291,30 @@ def render_sponsors_mobile_strip_html(cfg: dict, depth_prefix: str) -> str:
             break
     if not first.contains("name"):
         return ""
-    nm = esc_html(_get_str(first, "name", "RV Anveshana"))
-    u = esc_html(_get_str(first, "url", "https://rvanveshana.com"))
+    nm = esc_html(_get_str(first, "name", "Sponsor"))
+    u = esc_html(sanitize_href(_get_str(first, "url", "#")))
     img = _render_logo_img(first, depth_prefix, "ko-mob-logo")
-    cta = esc_html(_get_str(sp, "ctaUrl", "https://razorpay.me/@ravikiranabyadarahalli"))
+    cta_raw = _get_str(sp, "ctaUrl", "")
+    cta_url = sanitize_href(cta_raw) if cta_raw != "" else ""
+    cta_btn = (
+        "<a class=\"ko-mob-btn\" href=\"" + esc_html(cta_url) + "\" target=\"_blank\" rel=\"noopener\">&hearts; Sponsor</a>"
+        if cta_url != ""
+        else ""
+    )
     return (
         "<div class=\"ko-mob\">"
         + "<a class=\"ko-mob-brand\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\">"
         + (img if img != "" else "") + "<div><small>SPONSORED BY</small><strong>" + nm + "</strong></div></a>"
-        + "<a class=\"ko-mob-btn\" href=\"" + cta + "\" target=\"_blank\" rel=\"noopener\">&hearts; Sponsor</a>"
+        + cta_btn
         + "</div>"
     )
 
-## Compatibility alias retained for existing callers.
-## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
-## @param depth_prefix: Relative path prefix.
-## @returns Empty string.
-def render_sponsors_sidebar_html(cfg: dict, depth_prefix: str) -> str:
-    return ""
-
-## Returns GPU-accelerated CSS for the Kirana Solar-Orbit Obsidian Gallery and minimal Right-Rail Spotlight.
+## Returns GPU-accelerated CSS for the Obsidian Sponsor Gallery, Right-Rail Spotlight, and theme-swapped logos.
 ## @returns Minified CSS rule string.
 def sponsors_css() -> str:
     return (
-        "@keyframes ko-rot{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}"
+        "body:not(.light) .ko-logo-light{display:none}body.light .ko-logo-dark{display:none}"
+        + "@keyframes ko-rot{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}"
         + "@keyframes ko-rot-rev{0%{transform:rotate(360deg)}100%{transform:rotate(0deg)}}"
         + "@keyframes ko-marquee{0%{transform:translate3d(0,0,0)}100%{transform:translate3d(-33.333%,0,0)}}"
         + ".ko-gallery{position:relative;margin:42px 0 18px;border-radius:18px;background:#080a0f;color:#f1f5f9;border:1px solid #1e293b;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.28)}"

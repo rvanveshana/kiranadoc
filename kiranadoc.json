@@ -1,45 +1,41 @@
 {
-    "name":  "KiranaDoc",
-    "version":  "v0.1",
-    "versions":  [
-                     "latest",
-                     "v0.1"
-                 ],
-    "versionGranularity":  "minor",
-    "description":  "Configurable HTML/Markdown and KEP-002 KDoc versioned documentation generator for KiranaLang.",
-    "author":  "Ravikirana Byadarahalli",
-    "sponsorName":  "RV Anveshana",
-    "sponsorUrl":  "https://rvanveshana.com",
-    "repoUrl":  "https://github.com/rvanveshana/kiranadoc",
-    "baseUrl":  "https://rvanveshana.github.io/kiranadoc",
-    "docsDir":  "docs",
-    "assetsDir":  "docs/assets",
-    "sources":  [
-                    "src"
-                ],
-    "outDir":  "site",
-    "accent":  "#14b8a6",
-    "sponsors":  {
-                     "enabled":  true,
-                     "title":  "Powered by Our Sponsors",
-                     "subtitle":  "Independent open-source engineering illuminated by our sponsors and community backers.",
-                     "showOnHome":  true,
-                     "showInRightRail":  true,
-                     "rotateSeconds":  6,
-                     "ctaLabel":  "Support via Razorpay",
-                     "ctaUrl":  "https://razorpay.me/@ravikiranabyadarahalli",
-                     "corporateLabel":  "Sponsor via RV Anveshana",
-                     "corporateUrl":  "https://rvanveshana.com/contact/",
-                     "items":  [
-                                   {
-                                       "name":  "RV Anveshana",
-                                       "tier":  "platinum",
-                                       "url":  "https://rvanveshana.com",
-                                       "logo":  "https://rvanveshana.com/assets/logos/logo1.svg",
-                                       "logoDark":  "",
-                                       "showName":  true,
-                                       "tagline":  "Founding Sponsor — Open-Source Systems, Tooling \u0026 AI Research"
-                                   }
-                               ]
-                 }
+  "name": "KiranaDoc",
+  "version": "v0.1",
+  "versions": ["latest", "v0.1"],
+  "versionGranularity": "minor",
+  "description": "Fast, zero-dependency static documentation and KEP-002 KDoc API generator compiled to a native binary.",
+  "author": "Ravikirana Byadarahalli",
+  "sponsorName": "RV Anveshana",
+  "sponsorUrl": "https://rvanveshana.com",
+  "repoUrl": "https://github.com/rvanveshana/kiranadoc",
+  "baseUrl": "https://rvanveshana.github.io/kiranadoc",
+  "docsDir": "docs",
+  "assetsDir": "docs/assets",
+  "sources": ["src"],
+  "outDir": "site",
+  "accent": "#14b8a6",
+  "accentDark": "#0d9488",
+  "sponsors": {
+    "enabled": true,
+    "title": "Powered by Our Sponsors",
+    "subtitle": "Independent open-source engineering illuminated by our sponsors and community backers.",
+    "showOnHome": true,
+    "showInRightRail": true,
+    "rotateSeconds": 6,
+    "ctaLabel": "Support via Razorpay",
+    "ctaUrl": "https://razorpay.me/@ravikiranabyadarahalli",
+    "corporateLabel": "Sponsor via RV Anveshana",
+    "corporateUrl": "https://rvanveshana.com/contact/",
+    "items": [
+      {
+        "name": "RV Anveshana",
+        "tier": "platinum",
+        "url": "https://rvanveshana.com",
+        "logo": "https://rvanveshana.com/assets/logos/logo1.svg",
+        "logoDark": "",
+        "showName": true,
+        "tagline": "Founding Sponsor — Open-Source Systems, Tooling & AI Research"
+      }
+    ]
+  }
 }

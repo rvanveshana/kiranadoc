@@ -1,0 +1,169 @@
+# kirana: language=en
+## kiranadoc.utils — Shared String, HTML/URL Sanitization, Path & Deterministic Sort Helpers.
+##
+## Centralizes escaping, hex color validation, URL scheme sanitization, JSON escape cleanup,
+## subpath extraction, and deterministic string sorting across all KiranaDoc modules.
+
+from kirana.regex import compile
+
+_RE_HEX_COLOR = compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
+
+## Checks whether string `s` begins with `prefix`.
+## @param s: Source string to inspect.
+## @param prefix: Leading substring to test.
+## @returns `true` if `s` starts with `prefix`, otherwise `false`.
+def starts_with(s: str, prefix: str) -> bool:
+    return s.length() >= prefix.length() and s[0 : prefix.length()] == prefix
+
+## Checks whether string `s` ends with `suffix`.
+## @param s: Source string to inspect.
+## @param suffix: Trailing substring to test.
+## @returns `true` if `s` ends with `suffix`, otherwise `false`.
+def ends_with(s: str, suffix: str) -> bool:
+    return s.length() >= suffix.length() and s[s.length() - suffix.length() : s.length()] == suffix
+
+## Escapes HTML special characters (`&`, `<`, `>`, `"`, `'`) safely for text and attributes.
+## @param s: Raw unescaped string.
+## @returns HTML-escaped string safe for element bodies and quoted attributes.
+def esc_html(s: str) -> str:
+    return (
+        s.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&#39;")
+    )
+
+## Unescapes common JSON Unicode escape sequences (`\u0026`, `\u003c`, `\u003e`, `\u0027`, `\"`).
+## @param s: Raw string decoded from JSON configuration.
+## @returns Normalized plain string.
+def clean_json_escapes(s: str) -> str:
+    return (
+        s.replace("\\u0026", "&")
+        .replace("\\u003c", "<")
+        .replace("\\u003e", ">")
+        .replace("\\u0027", "'")
+        .replace("\\\"", "\"")
+    )
+
+def _compact_scheme_probe(raw: str) -> str:
+    low = raw.strip().lower()
+    out = []
+    i = 0
+    while i < low.length():
+        ch = low[i : i + 1]
+        b = ch[0]
+        if b > 32 and b != 127:
+            out.append(ch)
+        i = i + 1
+    return "".join(out)
+
+## Sanitizes an anchor `href` URL, blocking dangerous schemes (`javascript:`, `vbscript:`, `data:`).
+## @param href: Raw hyperlink destination string.
+## @returns Trimmed URL if safe, or `"#"` if a disallowed scheme is detected.
+def sanitize_href(href: str) -> str:
+    h = href.strip()
+    if h == "":
+        return ""
+    probe = _compact_scheme_probe(h)
+    if starts_with(probe, "javascript:") or starts_with(probe, "vbscript:") or starts_with(probe, "data:"):
+        return "#"
+    return h
+
+## Sanitizes an image `src` URL, allowing `http(s)`, relative paths, and raster/SVG `data:image/` URIs.
+## @param src: Raw image source string.
+## @returns Trimmed source if safe, or `""` if blocked.
+def sanitize_img_src(src: str) -> str:
+    s = src.strip()
+    if s == "":
+        return ""
+    probe = _compact_scheme_probe(s)
+    if starts_with(probe, "javascript:") or starts_with(probe, "vbscript:"):
+        return ""
+    if starts_with(probe, "data:"):
+        ok_img = (
+            starts_with(probe, "data:image/png;")
+            or starts_with(probe, "data:image/jpeg;")
+            or starts_with(probe, "data:image/jpg;")
+            or starts_with(probe, "data:image/webp;")
+            or starts_with(probe, "data:image/gif;")
+            or starts_with(probe, "data:image/svg+xml;")
+            or starts_with(probe, "data:image/svg+xml,")
+        )
+        return s if ok_img else ""
+    return s
+
+## Validates whether `color` is a strict CSS hex color (`#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA`).
+## @param color: Candidate color string from configuration.
+## @returns `true` if `color` matches a valid CSS hex color literal.
+def is_valid_hex_color(color: str) -> bool:
+    c = color.strip()
+    return _RE_HEX_COLOR.full_match(c) != none
+
+## Strips any trailing forward slashes (`/`) from `url`.
+## @param url: URL or path string.
+## @returns String with trailing `/` characters removed.
+def strip_trailing_slash(url: str) -> str:
+    out = url.strip()
+    while out.length() > 0 and out[out.length() - 1 : out.length()] == "/":
+        out = out[0 : out.length() - 1]
+    return out
+
+## Extracts the URL pathname prefix from `base_url` (e.g., `"https://org.github.io/repo"` -> `"/repo"`).
+## @param base_url: Full site base URL from `kiranadoc.json`.
+## @returns Leading-slash path prefix without trailing slash, or `""` for root domains/empty URLs.
+def extract_url_path_prefix(base_url: str) -> str:
+    b = strip_trailing_slash(base_url)
+    if b == "":
+        return ""
+    scheme_idx = b.find("://")
+    if scheme_idx < 0:
+        return b if starts_with(b, "/") else ("/" + b)
+    after_scheme = b[scheme_idx + 3 : b.length()]
+    slash_idx = after_scheme.find("/")
+    if slash_idx < 0:
+        return ""
+    return strip_trailing_slash(after_scheme[slash_idx : after_scheme.length()])
+
+def _str_gt(a: str, b: str) -> bool:
+    na = a.length()
+    nb = b.length()
+    lim = na if na < nb else nb
+    i = 0
+    while i < lim:
+        ca = a[i]
+        cb = b[i]
+        if ca != cb:
+            return ca > cb
+        i = i + 1
+    return na > nb
+
+## Returns a new lexicographically sorted copy of a list of strings for deterministic builds.
+## @param items: Unsorted list of strings.
+## @returns New list of strings sorted in ascending codepoint order.
+def sort_strings(items: list) -> list:
+    out = []
+    for it in items:
+        s = str(it)
+        pos = out.length()
+        while pos > 0 and _str_gt(out[pos - 1], s):
+            pos = pos - 1
+        out.append("")
+        k = out.length() - 1
+        while k > pos:
+            out[k] = out[k - 1]
+            k = k - 1
+        out[pos] = s
+    return out
+
+## Checks whether a filesystem path is absolute on Windows (`C:\...`, `C:/...`, `\\...`) or POSIX (`/...`).
+## @param p: Path string to inspect.
+## @returns `true` if `p` is an absolute path.
+def is_abs_path(p: str) -> bool:
+    if p == "":
+        return false
+    if starts_with(p, "/") or starts_with(p, "\\"):
+        return true
+    if p.length() >= 3 and p[1 : 2] == ":" and (p[2 : 3] == "/" or p[2 : 3] == "\\"):
+        return true
+    return false

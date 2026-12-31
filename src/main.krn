@@ -2,50 +2,36 @@
 ## kiranadoc.main — Standalone CLI Entrypoint for KiranaDoc (`kiranadoc`).
 
 from kirana.sys import argv
-from config import load_doc_config
+from config import load_doc_config, parse_cli_args, cli_usage_text
 from builder import build_docs_site
 
-## CLI entrypoint supporting `kiranadoc [--config kiranadoc.json] [--out site] [--version v0.1] [--track minor|patch] [--no-latest]`.
+## CLI entrypoint supporting `kiranadoc [--config kiranadoc.json] [--out site] [--version v0.1] [--track minor|patch] [--no-latest] [--help]`.
 def main():
-    args = argv()
-    cfg_path = "kiranadoc.json"
-    out_override = ""
-    ver_override = ""
-    track_override = ""
-    no_latest = false
-    i = 1
-    while i < args.length():
-        a = args[i]
-        if a == "--config" and i + 1 < args.length():
-            i = i + 1
-            cfg_path = args[i]
-        elif a == "--out" and i + 1 < args.length():
-            i = i + 1
-            out_override = args[i]
-        elif a == "--version" and i + 1 < args.length():
-            i = i + 1
-            ver_override = args[i]
-        elif a == "--track" and i + 1 < args.length():
-            i = i + 1
-            track_override = args[i]
-        elif a == "--no-latest":
-            no_latest = true
-        elif a == "--help" or a == "-h":
-            print("Usage: kiranadoc [--config kiranadoc.json] [--out site] [--version v0.1] [--track minor|patch] [--no-latest]")
-            return none
-        i = i + 1
+    parsed = parse_cli_args(argv())
+    if parsed["help"]:
+        print(cli_usage_text())
+        return none
+    if not parsed["ok"]:
+        print("Error: " + str(parsed["error"]))
+        print(cli_usage_text())
+        raise "CLIError: " + str(parsed["error"])
 
-    cfg = load_doc_config(cfg_path)
-    if out_override != "":
-        cfg["outDir"] = out_override
-    if ver_override != "":
-        cfg["version"] = ver_override
-    if track_override != "":
-        cfg["versionGranularity"] = track_override
-    if no_latest:
+    cfg = load_doc_config(str(parsed["config"]))
+    if str(parsed["out"]) != "":
+        cfg["outDir"] = str(parsed["out"])
+    if str(parsed["version"]) != "":
+        cfg["version"] = str(parsed["version"])
+    if str(parsed["track"]) != "":
+        cfg["versionGranularity"] = str(parsed["track"])
+    if parsed["no_latest"]:
         cfg["updateLatest"] = false
 
     res = build_docs_site(cfg)
-    print("KiranaDoc OK | guides=" + str(res["guides"]) + " | api_modules=" + str(res["modules"]) + " | search_items=" + str(res["indexed"]) + " | out=" + res["out"])
+    print(
+        "KiranaDoc OK | guides=" + str(res["guides"])
+        + " | api_modules=" + str(res["modules"])
+        + " | search_items=" + str(res["indexed"])
+        + " | out=" + str(res["out"])
+    )
 
 main()

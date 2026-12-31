@@ -1,8 +1,9 @@
 # kirana: language=en
-## kiranadoc.config — Configurable & Extensible `kiranadoc.json` Loader.
+## kiranadoc.config — Configuration Loader, Version Track Normalizer & CLI Argument Parser.
 
-from kirana.path import exists, read_text
+from kirana.path import exists, read_text, dirname
 from kirana.json import decode as json_decode
+from utils import clean_json_escapes, is_valid_hex_color
 
 ## Normalizes a semantic version tag into a Major.Minor documentation track (e.g., `v0.6.2` -> `v0.6`).
 ## @param ver: Raw version string or Git tag name.
@@ -20,27 +21,18 @@ def normalize_version_track(ver: str, granularity: str = "minor") -> str:
             return "v" + parts[0] + "." + parts[1]
     return v
 
-def _clean_json_escapes(s: str) -> str:
-    return (
-        s.replace("\\u0026", "&")
-        .replace("\\u003c", "<")
-        .replace("\\u003e", ">")
-        .replace("\\u0027", "'")
-        .replace("\\\"", "\"")
-    )
-
-## Returns the default KiranaDoc site, theme, SEO, author/sponsor, and versioning configuration.
-## @returns Default configuration dictionary.
+## Returns the neutral default KiranaDoc site, theme, SEO, and versioning configuration.
+## @returns Default configuration dictionary with no hardcoded personal or sponsor branding.
 def default_doc_config() -> dict:
     return {
         "name": "Kirana Project",
         "version": "v0.1",
         "versions": ["latest", "v0.1"],
         "versionGranularity": "minor",
-        "description": "Developer Guides and API Reference for KiranaLang.",
-        "author": "Ravikirana Byadarahalli",
-        "sponsorName": "RV Anveshana",
-        "sponsorUrl": "https://rvanveshana.com",
+        "description": "Developer Guides and API Reference.",
+        "author": "",
+        "sponsorName": "",
+        "sponsorUrl": "",
         "repoUrl": "",
         "baseUrl": "",
         "docsDir": "docs",
@@ -53,16 +45,21 @@ def default_doc_config() -> dict:
         "customHeadHtml": "",
         "customFooterHtml": "",
         "updateLatest": true,
+        "configDir": ".",
         "nav": [],
         "sponsors": {}
     }
 
-## Loads `kiranadoc.json` merged onto defaults so projects can customize theme, nav, CSS, and versions.
+## Loads `kiranadoc.json` merged onto defaults, recording `configDir` and validating theme colors.
 ## @param cfg_path: Path to `kiranadoc.json`.
 ## @returns Effective configuration dictionary.
 def load_doc_config(cfg_path: str = "kiranadoc.json") -> dict:
     cfg = default_doc_config()
-    if cfg_path == "" or not exists(cfg_path):
+    if cfg_path == "":
+        return cfg
+    cfg_dir = dirname(cfg_path)
+    cfg["configDir"] = cfg_dir if cfg_dir != "" else "."
+    if not exists(cfg_path):
         return cfg
     try:
         raw = read_text(cfg_path)
@@ -77,13 +74,85 @@ def load_doc_config(cfg_path: str = "kiranadoc.json") -> dict:
             "customCssPath", "customHeadHtml", "customFooterHtml",
             "updateLatest", "nav", "sponsors"
         ]
+        clean_keys = {
+            "name": true,
+            "description": true,
+            "author": true,
+            "sponsorName": true,
+            "customHeadHtml": true,
+            "customFooterHtml": true
+        }
         for k in keys:
             if data.contains(k):
                 val = data[k]
-                if k == "customFooterHtml" or k == "customHeadHtml" or k == "description":
-                    cfg[k] = _clean_json_escapes(str(val))
+                if clean_keys.contains(k):
+                    cfg[k] = clean_json_escapes(str(val))
                 else:
                     cfg[k] = val
-    except:
-        pass
+    except err:
+        print("Warning: failed to load config '" + cfg_path + "': " + str(err))
+
+    if not is_valid_hex_color(str(cfg["accent"])):
+        print("Warning: invalid accent color '" + str(cfg["accent"]) + "'; falling back to #14b8a6")
+        cfg["accent"] = "#14b8a6"
+    if not is_valid_hex_color(str(cfg["accentDark"])):
+        print("Warning: invalid accentDark color '" + str(cfg["accentDark"]) + "'; falling back to #0d9488")
+        cfg["accentDark"] = "#0d9488"
     return cfg
+
+## Returns the formatted CLI usage string for `kiranadoc`.
+## @returns Single-line CLI usage help text.
+def cli_usage_text() -> str:
+    return (
+        "Usage: kiranadoc [--config kiranadoc.json] [--out site] "
+        + "[--version v0.1] [--track minor|patch] [--no-latest] [--help]"
+    )
+
+## Parses `argv()` tokens starting at index `0`, rejecting unknown flags and missing flag values.
+## @param args: List of CLI argument strings returned by `kirana.sys.argv()`.
+## @returns Dictionary with `ok`, `help`, `error`, `config`, `out`, `version`, `track`, and `no_latest`.
+def parse_cli_args(args: list) -> dict:
+    res = {
+        "ok": true,
+        "help": false,
+        "error": "",
+        "config": "kiranadoc.json",
+        "out": "",
+        "version": "",
+        "track": "",
+        "no_latest": false
+    }
+    i = 0
+    n = args.length()
+    while i < n:
+        a = str(args[i])
+        if a == "--help" or a == "-h":
+            res["help"] = true
+            return res
+        elif a == "--no-latest":
+            res["no_latest"] = true
+        elif a == "--config" or a == "--out" or a == "--version" or a == "--track":
+            if i + 1 >= n:
+                res["ok"] = false
+                res["error"] = "Missing value for option '" + a + "'"
+                return res
+            i = i + 1
+            val = str(args[i])
+            if a == "--config":
+                res["config"] = val
+            elif a == "--out":
+                res["out"] = val
+            elif a == "--version":
+                res["version"] = val
+            elif a == "--track":
+                if val != "minor" and val != "patch":
+                    res["ok"] = false
+                    res["error"] = "Invalid --track value '" + val + "' (expected 'minor' or 'patch')"
+                    return res
+                res["track"] = val
+        else:
+            res["ok"] = false
+            res["error"] = "Unknown option '" + a + "'"
+            return res
+        i = i + 1
+    return res
