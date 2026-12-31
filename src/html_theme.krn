@@ -1,10 +1,10 @@
 # kirana: language=en
-## kiranadoc.html_theme — Starlight-Aligned Responsive Theme, SVG Icons, Full SEO & JSON-LD.
+## kiranadoc.html_theme — Angular/Starlight-Grade Responsive Theme, SVG Icons, Favicon & Full SEO.
 
 from markdown import esc_html, render_markdown
 from syntax_js import render_client_scripts
 
-## Renders a parsed KDoc block (`@param`, `@returns`, `@raises`, `@deprecated`, `@example`) into HTML.
+## Renders a parsed KDoc block (`@param`, `@returns`, `@raises`, `@deprecated`, `@example`) into Angular-style HTML.
 ## @param doc: Parsed KDoc dictionary from `kdoc_parser`.
 ## @param depth_prefix: Relative path prefix to current track root.
 ## @returns HTML string representing the symbol documentation.
@@ -13,28 +13,28 @@ def render_kdoc_html(doc: dict, depth_prefix: str = "../../") -> str:
     if doc["deprecated"] != "":
         parts.append("<div class=\"badge-dep\">Deprecated: " + esc_html(doc["deprecated"]) + "</div>")
     if doc["summary"] != "":
-        parts.append(render_markdown(doc["summary"], depth_prefix))
+        parts.append("<div class=\"kdoc-summary\">" + render_markdown(doc["summary"], depth_prefix) + "</div>")
     if doc["params"].length() > 0:
-        parts.append("<h4>Parameters</h4><ul class=\"param-list\">")
+        parts.append("<div class=\"kdoc-sec\"><h4>Parameters</h4><div class=\"table-wrap\"><table class=\"param-table\"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>")
         for p in doc["params"]:
-            parts.append("<li><code>" + esc_html(p["name"]) + "</code> &mdash; " + esc_html(p["desc"]) + "</li>")
-        parts.append("</ul>")
+            parts.append("<tr><td><code>" + esc_html(p["name"]) + "</code></td><td>" + esc_html(p["desc"]) + "</td></tr>")
+        parts.append("</tbody></table></div></div>")
     if doc["returns"] != "":
-        parts.append("<p><strong>Returns:</strong> " + esc_html(doc["returns"]) + "</p>")
+        parts.append("<div class=\"kdoc-ret\"><span class=\"ret-lbl\">Returns</span> <span>" + esc_html(doc["returns"]) + "</span></div>")
     if doc["raises"].length() > 0:
-        parts.append("<h4>Raises</h4><ul class=\"param-list\">")
+        parts.append("<div class=\"kdoc-sec\"><h4>Raises</h4><ul class=\"param-list\">")
         for r in doc["raises"]:
-            parts.append("<li><code>" + esc_html(r["type"]) + "</code> &mdash; " + esc_html(r["desc"]) + "</li>")
-        parts.append("</ul>")
+            parts.append("<li><code class=\"err-ty\">" + esc_html(r["type"]) + "</code> &mdash; " + esc_html(r["desc"]) + "</li>")
+        parts.append("</ul></div>")
     for ex in doc["examples"]:
-        parts.append("<h4>Example</h4>" + render_markdown(ex, depth_prefix))
+        parts.append("<div class=\"kdoc-sec\"><h4>Example</h4>" + render_markdown(ex, depth_prefix) + "</div>")
     return "\n".join(parts)
 
 ## Renders a complete API module descriptor into an HTML article and returns its TOC items.
 ## @param mod: Parsed module dictionary from `parse_kdoc_module`.
 ## @returns Dictionary with `html` and `toc` list.
 def render_api_module_html(mod: dict) -> dict:
-    out = ["<h1>Module <code>" + esc_html(mod["module"]) + "</code></h1>"]
+    out = ["<div class=\"api-header\"><span class=\"kind-pill kind-mod\">MODULE</span><h1><code>" + esc_html(mod["module"]) + "</code></h1></div>"]
     out.append(render_kdoc_html(mod["doc"], "../../"))
     toc = []
 
@@ -42,18 +42,18 @@ def render_api_module_html(mod: dict) -> dict:
         out.append("<h2 id=\"classes\">Classes</h2>")
         toc.append({"level": 2, "title": "Classes", "id": "classes"})
         for cls in mod["classes"]:
-            base_s = "(" + esc_html(cls["base"]) + ")" if cls["base"] != "" else ""
+            base_s = "<span class=\"base-cls\">(" + esc_html(cls["base"]) + ")</span>" if cls["base"] != "" else ""
             cid = "class-" + cls["name"]
             toc.append({"level": 3, "title": cls["name"], "id": cid})
             out.append("<section class=\"api-card\" id=\"" + esc_html(cid) + "\">")
-            out.append("<div class=\"sig\"><span class=\"kw\">class</span> <strong>" + esc_html(cls["name"]) + "</strong>" + base_s + "</div>")
+            out.append("<div class=\"sig\"><span class=\"kind-pill kind-cls\">CLASS</span> <span class=\"kw\">class</span> <strong>" + esc_html(cls["name"]) + "</strong>" + base_s + "</div>")
             out.append(render_kdoc_html(cls["doc"], "../../"))
             if cls["methods"].length() > 0:
                 out.append("<div class=\"methods\">")
                 for m in cls["methods"]:
-                    ret_s = " -&gt; <span class=\"ty\">" + esc_html(m["ret"]) + "</span>" if m["ret"] != "" else ""
+                    ret_s = " <span class=\"arr\">-&gt;</span> <span class=\"ty\">" + esc_html(m["ret"]) + "</span>" if m["ret"] != "" else ""
                     out.append("<div class=\"method-item\" id=\"" + esc_html(cls["name"] + "." + m["name"]) + "\">")
-                    out.append("<div class=\"sig-sm\"><span class=\"kw\">def</span> <strong>" + esc_html(m["name"]) + "</strong>(" + esc_html(m["args"]) + ")" + ret_s + "</div>")
+                    out.append("<div class=\"sig-sm\"><span class=\"kind-pill kind-mth\">METHOD</span> <span class=\"kw\">def</span> <strong>" + esc_html(m["name"]) + "</strong>(<span class=\"args\">" + esc_html(m["args"]) + "</span>)" + ret_s + "</div>")
                     out.append(render_kdoc_html(m["doc"], "../../"))
                     out.append("</div>")
                 out.append("</div>")
@@ -63,11 +63,11 @@ def render_api_module_html(mod: dict) -> dict:
         out.append("<h2 id=\"functions\">Functions</h2>")
         toc.append({"level": 2, "title": "Functions", "id": "functions"})
         for fn in mod["functions"]:
-            ret_s = " -&gt; <span class=\"ty\">" + esc_html(fn["ret"]) + "</span>" if fn["ret"] != "" else ""
+            ret_s = " <span class=\"arr\">-&gt;</span> <span class=\"ty\">" + esc_html(fn["ret"]) + "</span>" if fn["ret"] != "" else ""
             fid = "fn-" + fn["name"]
             toc.append({"level": 3, "title": fn["name"] + "()", "id": fid})
             out.append("<section class=\"api-card\" id=\"" + esc_html(fid) + "\">")
-            out.append("<div class=\"sig\"><span class=\"kw\">def</span> <strong>" + esc_html(fn["name"]) + "</strong>(" + esc_html(fn["args"]) + ")" + ret_s + "</div>")
+            out.append("<div class=\"sig\"><span class=\"kind-pill kind-fn\">FUNCTION</span> <span class=\"kw\">def</span> <strong>" + esc_html(fn["name"]) + "</strong>(<span class=\"args\">" + esc_html(fn["args"]) + "</span>)" + ret_s + "</div>")
             out.append(render_kdoc_html(fn["doc"], "../../"))
             out.append("</section>")
     return {"html": "\n".join(out), "toc": toc}
@@ -114,15 +114,23 @@ def _build_footer_html(cfg: dict, track: str) -> str:
     author = esc_html(str(cfg["author"]))
     sp_name = esc_html(str(cfg["sponsorName"]))
     sp_url = esc_html(str(cfg["sponsorUrl"]))
+    repo_url = esc_html(str(cfg["repoUrl"]))
     parts = ["Built with <a href=\"https://rvanveshana.github.io/kiranadoc/\" target=\"_blank\" rel=\"noopener\">KiranaDoc</a>"]
     if author != "":
         parts.append("Author: <strong>" + author + "</strong>")
     if sp_name != "" and sp_url != "":
         parts.append("Sponsored by <a href=\"" + sp_url + "\" target=\"_blank\" rel=\"noopener\"><strong>" + sp_name + "</strong></a>")
+    if repo_url != "":
+        parts.append("<a href=\"" + repo_url + "/blob/main/CONTRIBUTING.md\" target=\"_blank\" rel=\"noopener\">Contribute (Code, Fixes &amp; Docs)</a>")
     parts.append("Version " + esc_html(track))
     return " &middot; ".join(parts)
 
-## Wraps page content inside the Starlight-aligned responsive KiranaDoc HTML5 shell with full SEO & icons.
+## Returns an inline SVG data-URI favicon link tag so browsers never log a 404 for `/favicon.ico`.
+## @returns HTML `<link rel="icon">` string.
+def favicon_link_tag() -> str:
+    return "<link rel=\"icon\" type=\"image/svg+xml\" href=\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230a0c10'/%3E%3Ccircle cx='32' cy='32' r='11' fill='%2314b8a6'/%3E%3Cg stroke='%2314b8a6' stroke-width='4' stroke-linecap='round'%3E%3Cline x1='32' y1='8' x2='32' y2='16'/%3E%3Cline x1='32' y1='48' x2='32' y2='56'/%3E%3Cline x1='8' y1='32' x2='16' y2='32'/%3E%3Cline x1='48' y1='32' x2='56' y2='32'/%3E%3Cline x1='15' y1='15' x2='21' y2='21'/%3E%3Cline x1='43' y1='43' x2='49' y2='49'/%3E%3Cline x1='49' y1='15' x2='43' y2='21'/%3E%3Cline x1='21' y1='43' x2='15' y2='49'/%3E%3C/g%3E%3C/svg%3E\">"
+
+## Wraps page content inside the Angular/Starlight-aligned responsive KiranaDoc HTML5 shell with full SEO & icons.
 ## @param cfg: Loaded `kiranadoc.json` configuration.
 ## @param page: Page metadata dict (`title`, `route`, `depth`, `summary`, `body`, `toc`, `prev`, `next`, `track`, `is_latest`).
 ## @param nav_groups: Sidebar navigation groups list.
@@ -182,8 +190,8 @@ def render_page_shell(cfg: dict, page: dict, nav_groups: list, extra_css: str) -
         repo_link = "<a class=\"icon-btn\" href=\"" + esc_html(str(cfg["repoUrl"])) + "\" target=\"_blank\" rel=\"noopener\" aria-label=\"GitHub Repository\" title=\"GitHub\">" + ico_gh + "</a>"
 
     css = (
-        ":root{--bg:#0a0c10;--surface:#11151d;--surface2:#171e2b;--border:#232d3f;--text:#e6edf3;--muted:#8b949e;--accent:" + accent + ";--tok-kw:#ff7b72;--tok-str:#a5d6ff;--tok-num:#79c0ff;--tok-com:#8b949e;--tok-fn:#d2a8ff;--tok-ty:#ffa657;--tok-dec:#7ee787;}"
-        + "body.light{--bg:#f8fafc;--surface:#ffffff;--surface2:#f1f5f9;--border:#cbd5e1;--text:#0f172a;--muted:#475569;--tok-kw:#cf222e;--tok-str:#0a3069;--tok-num:#0550ae;--tok-com:#6e7781;--tok-fn:#8250df;--tok-ty:#953800;--tok-dec:#116329;}"
+        ":root{--bg:#0a0c10;--surface:#11151d;--surface2:#171e2b;--surface3:#1e293b;--border:#243044;--text:#e6edf3;--muted:#94a3b8;--accent:" + accent + ";--tok-kw:#ff7b72;--tok-str:#a5d6ff;--tok-num:#79c0ff;--tok-com:#8b949e;--tok-fn:#d2a8ff;--tok-ty:#ffa657;--tok-dec:#7ee787;}"
+        + "body.light{--bg:#f8fafc;--surface:#ffffff;--surface2:#f1f5f9;--surface3:#e2e8f0;--border:#cbd5e1;--text:#0f172a;--muted:#475569;--tok-kw:#cf222e;--tok-str:#0a3069;--tok-num:#0550ae;--tok-com:#6e7781;--tok-fn:#8250df;--tok-ty:#953800;--tok-dec:#116329;}"
         + "*{box-sizing:border-box}html,body{margin:0;padding:0;max-width:100%;overflow-x:hidden;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:var(--text);line-height:1.68}"
         + "a{color:var(--accent);text-underline-offset:2px}img{max-width:100%;height:auto}"
         + "header{position:sticky;top:0;z-index:50;height:56px;width:100%;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--border);gap:8px}"
@@ -193,29 +201,43 @@ def render_page_shell(cfg: dict, page: dict, nav_groups: list, extra_css: str) -
         + ".icon-btn:hover{border-color:var(--accent);color:var(--accent)}.menu-btn{display:none}"
         + ".search-trigger{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 12px;background:var(--surface2);color:var(--muted);border:1px solid var(--border);border-radius:8px;cursor:pointer;font-size:.85rem}"
         + ".search-trigger:hover{border-color:var(--accent);color:var(--text)}.search-trigger kbd{font-size:.7rem;padding:1px 5px;border:1px solid var(--border);border-radius:4px;background:var(--surface)}"
-        + "select.ver{height:34px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:0 8px;font-size:.84rem;cursor:pointer;max-width:96px}"
+        + "select.ver{height:34px;background:var(--surface2);color:var(--text);border:1px solid var(--border);border-radius:8px;padding:0 8px;font-size:.84rem;cursor:pointer;max-width:94px}"
         + ".ver-banner{background:#422006;color:#fef3c7;border-bottom:1px solid #92400e;text-align:center;padding:8px 14px;font-size:.86rem}.ver-banner a{color:#fde68a;font-weight:700}"
         + ".layout{display:flex;width:100%;min-height:calc(100vh - 56px)}aside.sidebar{width:265px;flex-shrink:0;background:var(--surface);border-right:1px solid var(--border);padding:16px;overflow-y:auto}"
         + "aside.sidebar h3{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:16px 0 6px}aside.sidebar a{display:block;padding:6px 10px;border-radius:6px;color:var(--text);text-decoration:none;font-size:.9rem}"
         + "aside.sidebar a:hover,aside.sidebar a.active{background:var(--surface2);color:var(--accent);font-weight:600}"
-        + "main{flex:1;min-width:0;max-width:860px;padding:28px 36px;margin:0 auto}main h1{font-size:1.95rem;line-height:1.25;margin-top:0}main h2{margin-top:2rem;padding-bottom:6px;border-bottom:1px solid var(--border)}"
+        + "main{flex:1;min-width:0;max-width:880px;padding:28px 36px;margin:0 auto}main h1{font-size:1.95rem;line-height:1.25;margin-top:0}main h2{margin-top:2rem;padding-bottom:6px;border-bottom:1px solid var(--border)}"
         + "nav.toc{width:220px;flex-shrink:0;padding:24px 16px;border-left:1px solid var(--border);font-size:.83rem;position:sticky;top:56px;height:calc(100vh - 56px);overflow-y:auto}"
         + "nav.toc h3{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 10px}nav.toc a{display:block;padding:4px 0;color:var(--muted);text-decoration:none}nav.toc a.toc-h3{padding-left:12px}nav.toc a:hover{color:var(--accent)}"
         + ".badge-row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:10px 0 14px}.badge-link{display:inline-flex;line-height:1}.badge-link img{height:22px;border-radius:4px}"
         + ".doc-figure{margin:18px 0;padding:10px;background:var(--surface);border:1px solid var(--border);border-radius:10px;text-align:center}.doc-figure img{border-radius:6px;display:block;margin:0 auto}.doc-figure figcaption{margin-top:8px;font-size:.82rem;color:var(--muted)}"
         + ".mermaid-card{margin:16px 0;padding:16px;background:var(--surface);border:1px solid var(--border);border-radius:10px;overflow-x:auto;text-align:center}"
-        + ".api-card{background:var(--surface);border:1px solid var(--border);border-radius:10px;padding:16px 18px;margin:14px 0;overflow-x:auto}"
-        + ".sig{font-family:ui-monospace,Consolas,monospace;font-size:.94rem;padding-bottom:8px;border-bottom:1px solid var(--border);margin-bottom:10px}"
-        + ".sig-sm{font-family:ui-monospace,Consolas,monospace;font-size:.86rem;color:var(--text);margin-bottom:6px}.method-item{border-left:2px solid var(--accent);padding-left:12px;margin:12px 0}"
-        + ".kw{color:var(--accent);font-weight:700}.ty{color:var(--tok-ty)}.badge-dep{display:inline-block;background:#7f1d1d;color:#fecaca;padding:3px 9px;border-radius:6px;font-size:.8rem;margin-bottom:8px}"
+        + ".api-header{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}.api-header h1{margin:0}"
+        + ".kind-pill{display:inline-block;padding:2px 8px;border-radius:999px;font-size:.68rem;font-weight:700;letter-spacing:.07em;vertical-align:middle}"
+        + ".kind-mod{background:rgba(20,184,166,.16);color:#2dd4bf;border:1px solid rgba(20,184,166,.4)}"
+        + ".kind-cls{background:rgba(245,158,11,.16);color:#fbbf24;border:1px solid rgba(245,158,11,.4)}"
+        + ".kind-mth{background:rgba(99,102,241,.16);color:#818cf8;border:1px solid rgba(99,102,241,.4)}"
+        + ".kind-fn{background:rgba(16,185,129,.16);color:#34d399;border:1px solid rgba(16,185,129,.4)}"
+        + ".api-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin:16px 0;overflow-x:auto}"
+        + ".sig{font-family:ui-monospace,Consolas,monospace;font-size:.96rem;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}"
+        + ".sig-sm{font-family:ui-monospace,Consolas,monospace;font-size:.88rem;color:var(--text);margin-bottom:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}"
+        + ".method-item{border-left:3px solid var(--accent);background:rgba(255,255,255,.015);border-radius:0 8px 8px 0;padding:12px 14px;margin:14px 0}"
+        + ".kw{color:var(--tok-kw);font-weight:700}.ty{color:var(--tok-ty);font-weight:600}.args{color:var(--tok-str)}.arr{color:var(--muted)}.base-cls{color:var(--tok-ty)}"
+        + ".kdoc-summary p{margin:.4rem 0 .8rem}.kdoc-sec h4{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:12px 0 6px}"
+        + ".kdoc-ret{display:flex;align-items:baseline;gap:10px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin:10px 0;font-size:.9rem}"
+        + ".ret-lbl{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);flex-shrink:0}.err-ty{color:var(--tok-kw)}"
+        + ".badge-dep{display:inline-block;background:#7f1d1d;color:#fecaca;padding:3px 9px;border-radius:6px;font-size:.8rem;margin-bottom:8px}"
         + ".callout{border-left:4px solid var(--accent);background:var(--surface);border-radius:8px;padding:10px 14px;margin:14px 0}.callout-title{font-weight:700;font-size:.75rem;letter-spacing:.07em;margin-bottom:4px;color:var(--accent)}"
         + ".callout-warning{border-left-color:#f59e0b}.callout-warning .callout-title{color:#f59e0b}.callout-important{border-left-color:#a855f7}.callout-important .callout-title{color:#a855f7}"
         + ".code-wrap{position:relative;margin:14px 0;max-width:100%}.code-lang{position:absolute;top:6px;left:12px;font-size:.69rem;text-transform:uppercase;color:var(--muted);letter-spacing:.06em}"
         + "pre{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:28px 14px 14px;overflow-x:auto;font-size:.85rem;line-height:1.55;max-width:100%}"
         + ".copy-btn{position:absolute;top:6px;right:8px;background:var(--surface);color:var(--muted);border:1px solid var(--border);border-radius:5px;padding:2px 8px;font-size:.73rem;cursor:pointer}.copy-btn:hover{color:var(--text);border-color:var(--accent)}"
-        + "code{background:var(--surface2);padding:2px 5px;border-radius:4px;font-family:ui-monospace,Consolas,monospace;font-size:.87em}pre code{background:none;padding:0}"
+        + "code{background:var(--surface2);border:1px solid var(--border);padding:1px 6px;border-radius:5px;font-family:ui-monospace,Consolas,monospace;font-size:.86em}pre code{background:none;border:none;padding:0}"
         + ".tok-kw{color:var(--tok-kw);font-weight:600}.tok-str{color:var(--tok-str)}.tok-num{color:var(--tok-num)}.tok-com{color:var(--tok-com);font-style:italic}.tok-fn{color:var(--tok-fn)}.tok-ty{color:var(--tok-ty)}.tok-dec{color:var(--tok-dec)}"
-        + ".table-wrap{overflow-x:auto;margin:14px 0;max-width:100%}table{width:100%;border-collapse:collapse;font-size:.9rem}th,td{border:1px solid var(--border);padding:8px 10px;text-align:left}th{background:var(--surface2)}"
+        + ".table-wrap{overflow-x:auto;margin:14px 0;max-width:100%;border:1px solid var(--border);border-radius:10px}table{width:100%;border-collapse:collapse;font-size:.9rem}"
+        + "thead th{background:var(--surface3);color:var(--text);font-size:.76rem;text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:10px 12px;text-align:left;border-bottom:2px solid var(--accent)}"
+        + "tbody td{padding:9px 12px;border-top:1px solid var(--border);vertical-align:top}tbody tr:nth-child(even){background:rgba(255,255,255,.02)}body.light tbody tr:nth-child(even){background:#f8fafc}"
+        + "tbody tr:hover{background:rgba(20,184,166,.06)}tbody td:first-child code{color:var(--accent);font-weight:600;background:rgba(20,184,166,.1);border-color:rgba(20,184,166,.3)}"
         + ".pager{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:34px}.pager-card{display:block;background:var(--surface);border:1px solid var(--border);border-radius:8px;padding:12px 14px;text-decoration:none;color:var(--text)}"
         + ".pager-card small{display:block;color:var(--muted);font-size:.76rem}.pager-card.right{text-align:right}.pager-card:hover{border-color:var(--accent)}"
         + "#search-modal{position:fixed;inset:0;background:rgba(0,0,0,.62);display:none;align-items:flex-start;justify-content:center;padding:70px 14px 20px;z-index:100}#search-modal.open{display:flex}"
@@ -241,6 +263,7 @@ def render_page_shell(cfg: dict, page: dict, nav_groups: list, extra_css: str) -
 
     return (
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\">"
+        + favicon_link_tag()
         + "<title>" + page_title + " &mdash; " + site_name + "</title>"
         + "<meta name=\"description\" content=\"" + desc + "\">"
         + "<meta name=\"author\" content=\"" + author + "\">"

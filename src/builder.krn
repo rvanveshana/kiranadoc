@@ -6,7 +6,7 @@ from kirana.json import encode as json_encode, decode as json_decode
 from config import normalize_version_track
 from kdoc_parser import parse_kdoc_module
 from markdown import esc_html, render_markdown, extract_toc, extract_summary, heading_slug
-from html_theme import render_api_module_html, render_page_shell
+from html_theme import render_api_module_html, render_page_shell, favicon_link_tag
 
 def _ew(s: str, suf: str) -> bool:
     return s.length() >= suf.length() and s[s.length() - suf.length() : s.length()] == suf
@@ -199,8 +199,8 @@ def _write_seo_root(cfg: dict, out_root: str, track: str, pages: list, all_versi
         base = base[0 : base.length() - 1]
     canon_root = (base + "/latest/") if base != "" else "latest/"
     site_name = esc_html(str(cfg["name"]))
-    redir = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0; url=latest/\"><link rel=\"canonical\" href=\"" + esc_html(canon_root) + "\"><title>" + site_name + "</title></head><body><a href=\"latest/\">Continue to latest documentation</a></body></html>"
-    not_found = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Page Not Found &mdash; " + site_name + "</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:#0a0c10;color:#e6edf3;text-align:center;padding:24px}a{color:#14b8a6;font-weight:600}</style></head><body><div><h1>404 &mdash; Page Not Found</h1><p>This documentation route moved or does not exist.</p><p><a href=\"" + esc_html(canon_root) + "\">Return to Latest Documentation &rarr;</a></p></div></body></html>"
+    redir = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">" + favicon_link_tag() + "<meta http-equiv=\"refresh\" content=\"0; url=latest/\"><link rel=\"canonical\" href=\"" + esc_html(canon_root) + "\"><title>" + site_name + "</title></head><body><a href=\"latest/\">Continue to latest documentation</a></body></html>"
+    not_found = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">" + favicon_link_tag() + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Page Not Found &mdash; " + site_name + "</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:#0a0c10;color:#e6edf3;text-align:center;padding:24px}a{color:#14b8a6;font-weight:600}</style></head><body><div><h1>404 &mdash; Page Not Found</h1><p>This documentation route moved or does not exist.</p><p><a href=\"" + esc_html(canon_root) + "\">Return to Latest Documentation &rarr;</a></p></div></body></html>"
 
     write_text(path_join(out_root, "index.html"), redir)
     write_text(path_join(out_root, "404.html"), not_found)
