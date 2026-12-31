@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-<url><loc>https://rvanveshana.github.io/kiranadoc/latest/index.html</loc></url>
-<url><loc>https://rvanveshana.github.io/kiranadoc/latest/guide_customization.html</loc></url>
-<url><loc>https://rvanveshana.github.io/kiranadoc/latest/guide_getting-started.html</loc></url>
-<url><loc>https://rvanveshana.github.io/kiranadoc/latest/guide_kdoc-standard.html</loc></url>
-<url><loc>https://rvanveshana.github.io/kiranadoc/latest/api_html_theme.html</loc></url>
-<url><loc>https://rvanveshana.github.io/kiranadoc/latest/api_syntax_js.html</loc></url>
-<url><loc>https://rvanveshana.github.io/kiranadoc/latest/api_kdoc_parser.html</loc></url>
-<url><loc>https://rvanveshana.github.io/kiranadoc/latest/api_main.html</loc></url>
-<url><loc>https://rvanveshana.github.io/kiranadoc/latest/api_markdown.html</loc></url>
-<url><loc>https://rvanveshana.github.io/kiranadoc/latest/api_config.html</loc></url>
-<url><loc>https://rvanveshana.github.io/kiranadoc/latest/api_builder.html</loc></url>
+<url><loc>https://rvanveshana.github.io/kiranadoc/latest/</loc><priority>1.0</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/customization/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/getting-started/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/kdoc-standard/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranadoc/latest/api/html-theme/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranadoc/latest/api/syntax-js/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranadoc/latest/api/kdoc-parser/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranadoc/latest/api/main/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranadoc/latest/api/markdown/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranadoc/latest/api/config/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranadoc/latest/api/builder/</loc><priority>0.8</priority></url>
 </urlset>
