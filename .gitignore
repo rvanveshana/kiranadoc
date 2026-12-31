@@ -1,5 +1,6 @@
 dist/
 site/
+site_preview/
 .kirana/
 *.exe
 *.pdb
