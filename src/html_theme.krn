@@ -30,6 +30,44 @@ def render_kdoc_html(doc: dict, depth_prefix: str = "../../") -> str:
         parts.append("<div class=\"kdoc-sec\"><h4>Example</h4>" + render_markdown(ex, depth_prefix) + "</div>")
     return "\n".join(parts)
 
+def _format_one_arg(part: str) -> str:
+    p = part.strip()
+    if p == "":
+        return ""
+    eq_idx = p.find("=")
+    left = p
+    def_val = ""
+    if eq_idx >= 0:
+        left = p[0 : eq_idx].strip()
+        def_val = p[eq_idx + 1 : p.length()].strip()
+
+    col_idx = left.find(":")
+    aname = left
+    atype = ""
+    if col_idx >= 0:
+        aname = left[0 : col_idx].strip()
+        atype = left[col_idx + 1 : left.length()].strip()
+
+    out = "<span class=\"arg-name\">" + esc_html(aname) + "</span>"
+    if atype != "":
+        out = out + "<span class=\"arg-punct\">: </span><span class=\"ty\">" + esc_html(atype) + "</span>"
+    if def_val != "":
+        dcls = "tok-str" if (def_val.length() > 0 and (def_val[0 : 1] == "\"" or def_val[0 : 1] == "'")) else "arg-def"
+        out = out + "<span class=\"arg-punct\"> = </span><span class=\"" + dcls + "\">" + esc_html(def_val) + "</span>"
+    return out
+
+def _format_sig_args(raw_args: str) -> str:
+    t = raw_args.strip()
+    if t == "":
+        return ""
+    parts = t.split(",")
+    rendered = []
+    for p in parts:
+        item = _format_one_arg(p)
+        if item != "":
+            rendered.append(item)
+    return "<span class=\"arg-punct\">, </span>".join(rendered)
+
 ## Renders a complete API module descriptor into an HTML article and returns its TOC items.
 ## @param mod: Parsed module dictionary from `parse_kdoc_module`.
 ## @returns Dictionary with `html` and `toc` list.
@@ -46,14 +84,14 @@ def render_api_module_html(mod: dict) -> dict:
             cid = "class-" + cls["name"]
             toc.append({"level": 3, "title": cls["name"], "id": cid})
             out.append("<section class=\"api-card\" id=\"" + esc_html(cid) + "\">")
-            out.append("<div class=\"sig\"><span class=\"kind-pill kind-cls\">CLASS</span> <span class=\"kw\">class</span> <strong>" + esc_html(cls["name"]) + "</strong>" + base_s + "</div>")
+            out.append("<div class=\"sig\"><span class=\"kind-pill kind-cls\">CLASS</span> <span class=\"kw\">class</span> <strong class=\"sym-name\">" + esc_html(cls["name"]) + "</strong>" + base_s + "</div>")
             out.append(render_kdoc_html(cls["doc"], "../../"))
             if cls["methods"].length() > 0:
                 out.append("<div class=\"methods\">")
                 for m in cls["methods"]:
                     ret_s = " <span class=\"arr\">-&gt;</span> <span class=\"ty\">" + esc_html(m["ret"]) + "</span>" if m["ret"] != "" else ""
                     out.append("<div class=\"method-item\" id=\"" + esc_html(cls["name"] + "." + m["name"]) + "\">")
-                    out.append("<div class=\"sig-sm\"><span class=\"kind-pill kind-mth\">METHOD</span> <span class=\"kw\">def</span> <strong>" + esc_html(m["name"]) + "</strong>(<span class=\"args\">" + esc_html(m["args"]) + "</span>)" + ret_s + "</div>")
+                    out.append("<div class=\"sig-sm\"><span class=\"kind-pill kind-mth\">METHOD</span> <span class=\"kw\">def</span> <strong class=\"sym-name\">" + esc_html(m["name"]) + "</strong><span class=\"arg-punct\">(</span>" + _format_sig_args(m["args"]) + "<span class=\"arg-punct\">)</span>" + ret_s + "</div>")
                     out.append(render_kdoc_html(m["doc"], "../../"))
                     out.append("</div>")
                 out.append("</div>")
@@ -67,7 +105,7 @@ def render_api_module_html(mod: dict) -> dict:
             fid = "fn-" + fn["name"]
             toc.append({"level": 3, "title": fn["name"] + "()", "id": fid})
             out.append("<section class=\"api-card\" id=\"" + esc_html(fid) + "\">")
-            out.append("<div class=\"sig\"><span class=\"kind-pill kind-fn\">FUNCTION</span> <span class=\"kw\">def</span> <strong>" + esc_html(fn["name"]) + "</strong>(<span class=\"args\">" + esc_html(fn["args"]) + "</span>)" + ret_s + "</div>")
+            out.append("<div class=\"sig\"><span class=\"kind-pill kind-fn\">FUNCTION</span> <span class=\"kw\">def</span> <strong class=\"sym-name\">" + esc_html(fn["name"]) + "</strong><span class=\"arg-punct\">(</span>" + _format_sig_args(fn["args"]) + "<span class=\"arg-punct\">)</span>" + ret_s + "</div>")
             out.append(render_kdoc_html(fn["doc"], "../../"))
             out.append("</section>")
     return {"html": "\n".join(out), "toc": toc}
@@ -219,10 +257,11 @@ def render_page_shell(cfg: dict, page: dict, nav_groups: list, extra_css: str) -
         + ".kind-mth{background:rgba(99,102,241,.16);color:#818cf8;border:1px solid rgba(99,102,241,.4)}"
         + ".kind-fn{background:rgba(16,185,129,.16);color:#34d399;border:1px solid rgba(16,185,129,.4)}"
         + ".api-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin:16px 0;overflow-x:auto}"
-        + ".sig{font-family:ui-monospace,Consolas,monospace;font-size:.96rem;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}"
-        + ".sig-sm{font-family:ui-monospace,Consolas,monospace;font-size:.88rem;color:var(--text);margin-bottom:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}"
+        + ".sig{font-family:ui-monospace,Consolas,monospace;font-size:.96rem;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:12px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}"
+        + ".sig-sm{font-family:ui-monospace,Consolas,monospace;font-size:.88rem;color:var(--text);margin-bottom:8px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}"
         + ".method-item{border-left:3px solid var(--accent);background:rgba(255,255,255,.015);border-radius:0 8px 8px 0;padding:12px 14px;margin:14px 0}"
-        + ".kw{color:var(--tok-kw);font-weight:700}.ty{color:var(--tok-ty);font-weight:600}.args{color:var(--tok-str)}.arr{color:var(--muted)}.base-cls{color:var(--tok-ty)}"
+        + ".sym-name{color:var(--tok-fn);font-weight:700}.arg-name{color:var(--text);font-weight:600}.arg-punct{color:var(--muted)}.arg-def{color:var(--tok-num)}"
+        + ".kw{color:var(--tok-kw);font-weight:700}.ty{color:var(--tok-ty);font-weight:600}.arr{color:var(--muted)}.base-cls{color:var(--tok-ty)}"
         + ".kdoc-summary p{margin:.4rem 0 .8rem}.kdoc-sec h4{font-size:.76rem;text-transform:uppercase;letter-spacing:.07em;color:var(--muted);margin:12px 0 6px}"
         + ".kdoc-ret{display:flex;align-items:baseline;gap:10px;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:8px 12px;margin:10px 0;font-size:.9rem}"
         + ".ret-lbl{font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);flex-shrink:0}.err-ty{color:var(--tok-kw)}"
@@ -232,7 +271,7 @@ def render_page_shell(cfg: dict, page: dict, nav_groups: list, extra_css: str) -
         + ".code-wrap{position:relative;margin:14px 0;max-width:100%}.code-lang{position:absolute;top:6px;left:12px;font-size:.69rem;text-transform:uppercase;color:var(--muted);letter-spacing:.06em}"
         + "pre{background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:28px 14px 14px;overflow-x:auto;font-size:.85rem;line-height:1.55;max-width:100%}"
         + ".copy-btn{position:absolute;top:6px;right:8px;background:var(--surface);color:var(--muted);border:1px solid var(--border);border-radius:5px;padding:2px 8px;font-size:.73rem;cursor:pointer}.copy-btn:hover{color:var(--text);border-color:var(--accent)}"
-        + "code{background:var(--surface2);border:1px solid var(--border);padding:1px 6px;border-radius:5px;font-family:ui-monospace,Consolas,monospace;font-size:.86em}pre code{background:none;border:none;padding:0}"
+        + "code{background:rgba(20,184,166,.12);color:#5eead4;border:1px solid rgba(20,184,166,.28);padding:1px 6px;border-radius:5px;font-family:ui-monospace,Consolas,monospace;font-size:.86em;font-weight:500}body.light code{background:#f0fdfa;color:#0f766e;border-color:#99f6e4}pre code,body.light pre code{background:none;color:inherit;border:none;padding:0;font-weight:400}"
         + ".tok-kw{color:var(--tok-kw);font-weight:600}.tok-str{color:var(--tok-str)}.tok-num{color:var(--tok-num)}.tok-com{color:var(--tok-com);font-style:italic}.tok-fn{color:var(--tok-fn)}.tok-ty{color:var(--tok-ty)}.tok-dec{color:var(--tok-dec)}"
         + ".table-wrap{overflow-x:auto;margin:14px 0;max-width:100%;border:1px solid var(--border);border-radius:10px}table{width:100%;border-collapse:collapse;font-size:.9rem}"
         + "thead th{background:var(--surface3);color:var(--text);font-size:.76rem;text-transform:uppercase;letter-spacing:.06em;font-weight:700;padding:10px 12px;text-align:left;border-bottom:2px solid var(--accent)}"
