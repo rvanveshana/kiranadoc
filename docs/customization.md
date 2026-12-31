@@ -62,7 +62,7 @@ KiranaDoc ships with a built-in, **100% opt-in** tiered Sponsors Showcase so ope
     "ctaLabel": "Support via Razorpay",
     "ctaUrl": "https://razorpay.me/@ravikiranabyadarahalli",
     "corporateLabel": "Sponsor via RV Anveshana",
-    "corporateUrl": "https://rvanveshana.com",
+    "corporateUrl": "https://rvanveshana.com/contact/",
     "items": [
       {
         "name": "RV Anveshana",
