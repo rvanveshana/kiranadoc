@@ -118,6 +118,13 @@ def _resolve_img(src: str, depth_prefix: str) -> str:
         return depth_prefix + clean
     return depth_prefix + "assets/" + clean
 
+## Renders inline Markdown (`code`, bold, italic, links, badges) into HTML for KDoc `@param` and `@returns`.
+## @param raw: Inline Markdown text.
+## @param depth_prefix: Relative path prefix to current track root.
+## @returns Rendered inline HTML string.
+def render_inline(raw: str, depth_prefix: str = "") -> str:
+    return _inline_md(raw, depth_prefix)
+
 def _inline_md(raw: str, depth_prefix: str) -> str:
     out = raw
     tokens = []

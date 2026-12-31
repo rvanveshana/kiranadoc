@@ -1,7 +1,7 @@
 # kirana: language=en
 ## kiranadoc.html_theme — Angular/Starlight-Grade Responsive Theme, SVG Icons, Favicon & Full SEO.
 
-from markdown import esc_html, render_markdown
+from markdown import esc_html, render_markdown, render_inline
 from syntax_js import render_client_scripts
 
 ## Renders a parsed KDoc block (`@param`, `@returns`, `@raises`, `@deprecated`, `@example`) into Angular-style HTML.
@@ -17,14 +17,14 @@ def render_kdoc_html(doc: dict, depth_prefix: str = "../../") -> str:
     if doc["params"].length() > 0:
         parts.append("<div class=\"kdoc-sec\"><h4>Parameters</h4><div class=\"table-wrap\"><table class=\"param-table\"><thead><tr><th>Parameter</th><th>Description</th></tr></thead><tbody>")
         for p in doc["params"]:
-            parts.append("<tr><td><code>" + esc_html(p["name"]) + "</code></td><td>" + esc_html(p["desc"]) + "</td></tr>")
+            parts.append("<tr><td><code>" + esc_html(p["name"]) + "</code></td><td>" + render_inline(p["desc"], depth_prefix) + "</td></tr>")
         parts.append("</tbody></table></div></div>")
     if doc["returns"] != "":
-        parts.append("<div class=\"kdoc-ret\"><span class=\"ret-lbl\">Returns</span> <span>" + esc_html(doc["returns"]) + "</span></div>")
+        parts.append("<div class=\"kdoc-ret\"><span class=\"ret-lbl\">Returns</span> <span>" + render_inline(doc["returns"], depth_prefix) + "</span></div>")
     if doc["raises"].length() > 0:
         parts.append("<div class=\"kdoc-sec\"><h4>Raises</h4><ul class=\"param-list\">")
         for r in doc["raises"]:
-            parts.append("<li><code class=\"err-ty\">" + esc_html(r["type"]) + "</code> &mdash; " + esc_html(r["desc"]) + "</li>")
+            parts.append("<li><code class=\"err-ty\">" + esc_html(r["type"]) + "</code> &mdash; " + render_inline(r["desc"], depth_prefix) + "</li>")
         parts.append("</ul></div>")
     for ex in doc["examples"]:
         parts.append("<div class=\"kdoc-sec\"><h4>Example</h4>" + render_markdown(ex, depth_prefix) + "</div>")
