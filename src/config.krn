@@ -53,7 +53,8 @@ def default_doc_config() -> dict:
         "customHeadHtml": "",
         "customFooterHtml": "",
         "updateLatest": true,
-        "nav": []
+        "nav": [],
+        "sponsors": {}
     }
 
 ## Loads `kiranadoc.json` merged onto defaults so projects can customize theme, nav, CSS, and versions.
@@ -74,7 +75,7 @@ def load_doc_config(cfg_path: str = "kiranadoc.json") -> dict:
             "author", "sponsorName", "sponsorUrl", "repoUrl", "baseUrl",
             "docsDir", "assetsDir", "sources", "outDir", "accent", "accentDark",
             "customCssPath", "customHeadHtml", "customFooterHtml",
-            "updateLatest", "nav"
+            "updateLatest", "nav", "sponsors"
         ]
         for k in keys:
             if data.contains(k):

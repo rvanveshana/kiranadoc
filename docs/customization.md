@@ -45,3 +45,53 @@ This eliminates `.html` extensions and prevents 301 trailing-slash redirect loop
 - **Dynamic Version Switcher**: Every page fetches `../versions.json` at runtime, so even frozen archived snapshots list newly released versions automatically.
 - **Rich SEO Metadata**: Emits `<link rel="canonical">`, `robots.txt` (`Allow: /latest/`, `Disallow: /v*/`), `sitemap.xml`, OpenGraph (`og:*`), Twitter Cards, `404.html`, and JSON-LD `TechArticle` structured data.
 - **Rich Rendering**: Built-in Kirana-first syntax highlighting, Mermaid v11 diagrams, GitHub callouts (`[!NOTE]`, `[!TIP]`, `[!WARNING]`), responsive figures, SVG header icons, and zero horizontal scroll on mobile screens.
+
+## Optional Sponsors Showcase (`sponsors`)
+
+KiranaDoc ships with a built-in, **100% opt-in** tiered Sponsors Showcase so open-source maintainers can credit sponsors with logos, links, and taglines simply by editing `kiranadoc.json` (zero HTML/CSS code required). When `sponsors` is omitted or `"enabled": false`, nothing is rendered.
+
+```json
+{
+  "sponsors": {
+    "enabled": true,
+    "title": "Sponsors & Supporters",
+    "subtitle": "Independent open-source R&D supported by our sponsors and community backers.",
+    "showOnHome": true,
+    "showInSidebar": true,
+    "ctaLabel": "Support Development",
+    "ctaUrl": "https://razorpay.me/@ravikiranabyadarahalli",
+    "corporateLabel": "Corporate Sponsor (RV Anveshana)",
+    "corporateUrl": "https://rvanveshana.com",
+    "items": [
+      {
+        "name": "RV Anveshana",
+        "tier": "platinum",
+        "url": "https://rvanveshana.com",
+        "logo": "assets/sponsors/rvanveshana.svg",
+        "logoDark": "",
+        "tagline": "Founding Sponsor — Open-Source Systems & AI Research"
+      },
+      {
+        "name": "Remote Logo Partner",
+        "tier": "gold",
+        "url": "https://example.com",
+        "logo": "https://example.com/logo.svg",
+        "tagline": "Supports CI & cross-platform testing"
+      },
+      {
+        "name": "Community Backer",
+        "tier": "backer",
+        "url": "https://github.com/example",
+        "logo": ""
+      }
+    ]
+  }
+}
+```
+
+### Logo Resolution Rules (Remote URLs, Local Assets, or Monogram Fallback)
+- **Remote URLs**: Any `logo` or `logoDark` starting with `https://`, `http://`, `data:`, or `/` is rendered verbatim.
+- **Local Assets**: Any relative path (such as `assets/sponsors/rvanveshana.svg` stored under `docs/assets/sponsors/`) is automatically copied into every version track and resolved cleanly across root and nested pages.
+- **Dark/Light Variants**: Provide both `logo` (light theme) and `logoDark` (dark theme) to swap automatically with the theme toggle.
+- **Logo-less Fallback**: Leave `"logo": ""` to render a crisp styled monogram + wordmark card automatically.
+- **Tiers**: `platinum` / `founding` (featured landing-page card + compact sidebar credit), `gold` (medium cards + sidebar credit), and `silver` / `bronze` / `backer` (compact pill badges).

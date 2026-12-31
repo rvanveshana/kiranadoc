@@ -3,6 +3,7 @@
 
 from markdown import esc_html, render_markdown, render_inline
 from syntax_js import render_client_scripts
+from sponsors import render_sponsors_home_html, render_sponsors_sidebar_html, get_sponsor_cta_url, sponsors_css
 
 ## Renders a parsed KDoc block (`@param`, `@returns`, `@raises`, `@deprecated`, `@example`) into Angular-style HTML.
 ## @param doc: Parsed KDoc dictionary from `kdoc_parser`.
@@ -91,7 +92,7 @@ def render_api_module_html(mod: dict) -> dict:
                 for m in cls["methods"]:
                     ret_s = " <span class=\"arr\">-&gt;</span> <span class=\"ty\">" + esc_html(m["ret"]) + "</span>" if m["ret"] != "" else ""
                     out.append("<div class=\"method-item\" id=\"" + esc_html(cls["name"] + "." + m["name"]) + "\">")
-                    out.append("<div class=\"sig-sm\"><span class=\"kind-pill kind-mth\">METHOD</span> <span class=\"kw\">def</span> <strong class=\"sym-name\">" + esc_html(m["name"]) + "</strong><span class=\"arg-punct\">(</span>" + _format_sig_args(m["args"]) + "<span class=\"arg-punct\">)</span>" + ret_s + "</div>")
+                    out.append("<div class=\"sig-sm\"><span class=\"kind-pill kind-mth\">METHOD</span> <span class=\"kw\">def</span> <span class=\"sig-call\"><strong class=\"sym-name\">" + esc_html(m["name"]) + "</strong><span class=\"arg-punct\">(</span>" + _format_sig_args(m["args"]) + "<span class=\"arg-punct\">)</span></span>" + ret_s + "</div>")
                     out.append(render_kdoc_html(m["doc"], "../../"))
                     out.append("</div>")
                 out.append("</div>")
@@ -105,7 +106,7 @@ def render_api_module_html(mod: dict) -> dict:
             fid = "fn-" + fn["name"]
             toc.append({"level": 3, "title": fn["name"] + "()", "id": fid})
             out.append("<section class=\"api-card\" id=\"" + esc_html(fid) + "\">")
-            out.append("<div class=\"sig\"><span class=\"kind-pill kind-fn\">FUNCTION</span> <span class=\"kw\">def</span> <strong class=\"sym-name\">" + esc_html(fn["name"]) + "</strong><span class=\"arg-punct\">(</span>" + _format_sig_args(fn["args"]) + "<span class=\"arg-punct\">)</span>" + ret_s + "</div>")
+            out.append("<div class=\"sig\"><span class=\"kind-pill kind-fn\">FUNCTION</span> <span class=\"kw\">def</span> <span class=\"sig-call\"><strong class=\"sym-name\">" + esc_html(fn["name"]) + "</strong><span class=\"arg-punct\">(</span>" + _format_sig_args(fn["args"]) + "<span class=\"arg-punct\">)</span></span>" + ret_s + "</div>")
             out.append(render_kdoc_html(fn["doc"], "../../"))
             out.append("</section>")
     return {"html": "\n".join(out), "toc": toc}
@@ -160,6 +161,9 @@ def _build_footer_html(cfg: dict, track: str) -> str:
         parts.append("Sponsored by <a href=\"" + sp_url + "\" target=\"_blank\" rel=\"noopener\"><strong>" + sp_name + "</strong></a>")
     if repo_url != "":
         parts.append("<a href=\"" + repo_url + "/blob/main/CONTRIBUTING.md\" target=\"_blank\" rel=\"noopener\">Contribute (Code, Fixes &amp; Docs)</a>")
+    cta_u = get_sponsor_cta_url(cfg)
+    if cta_u != "":
+        parts.append("<a href=\"" + esc_html(cta_u) + "\" target=\"_blank\" rel=\"noopener\">&hearts; Sponsor</a>")
     parts.append("Version " + esc_html(track))
     return " &middot; ".join(parts)
 
@@ -257,8 +261,9 @@ def render_page_shell(cfg: dict, page: dict, nav_groups: list, extra_css: str) -
         + ".kind-mth{background:rgba(99,102,241,.16);color:#818cf8;border:1px solid rgba(99,102,241,.4)}"
         + ".kind-fn{background:rgba(16,185,129,.16);color:#34d399;border:1px solid rgba(16,185,129,.4)}"
         + ".api-card{background:var(--surface);border:1px solid var(--border);border-radius:12px;padding:18px 20px;margin:16px 0;overflow-x:auto}"
-        + ".sig{font-family:ui-monospace,Consolas,monospace;font-size:.96rem;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:12px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}"
-        + ".sig-sm{font-family:ui-monospace,Consolas,monospace;font-size:.88rem;color:var(--text);margin-bottom:8px;display:flex;align-items:center;gap:4px;flex-wrap:wrap}"
+        + ".sig{font-family:ui-monospace,Consolas,monospace;font-size:.96rem;padding-bottom:10px;border-bottom:1px solid var(--border);margin-bottom:12px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}"
+        + ".sig-sm{font-family:ui-monospace,Consolas,monospace;font-size:.88rem;color:var(--text);margin-bottom:8px;display:flex;align-items:center;gap:6px;flex-wrap:wrap}"
+        + ".sig-call{display:inline;word-break:break-word}"
         + ".method-item{border-left:3px solid var(--accent);background:rgba(255,255,255,.015);border-radius:0 8px 8px 0;padding:12px 14px;margin:14px 0}"
         + ".sym-name{color:var(--tok-fn);font-weight:700}.arg-name{color:var(--text);font-weight:600}.arg-punct{color:var(--muted)}.arg-def{color:var(--tok-num)}"
         + ".kw{color:var(--tok-kw);font-weight:700}.ty{color:var(--tok-ty);font-weight:600}.arr{color:var(--muted)}.base-cls{color:var(--tok-ty)}"
@@ -289,14 +294,17 @@ def render_page_shell(cfg: dict, page: dict, nav_groups: list, extra_css: str) -
         + "@media(max-width:1120px){nav.toc{display:none}}"
         + "@media(max-width:820px){.menu-btn{display:inline-flex}.search-label,.search-trigger kbd{display:none}.search-trigger{width:34px;padding:0;justify-content:center}header{padding:0 10px;gap:6px}.top-right{gap:6px}"
         + "aside.sidebar{display:none;position:fixed;top:56px;left:0;bottom:0;width:270px;max-width:84vw;z-index:60}aside.sidebar.open{display:block}main{padding:18px 14px;width:100%}main h1{font-size:1.55rem}.pager{grid-template-columns:1fr}}"
+        + sponsors_css()
         + extra_css
     )
 
-    sidebar_html = _build_sidebar_html(nav_groups, depth_prefix, route)
+    sidebar_html = _build_sidebar_html(nav_groups, depth_prefix, route) + render_sponsors_sidebar_html(cfg, depth_prefix)
     toc_html = _build_toc_html(page["toc"])
     pager_html = _build_pager_html(page["prev"], page["next"], depth_prefix)
     footer_html = _build_footer_html(cfg, track)
     body_html = str(page["body"])
+    if route == "":
+        body_html = body_html + render_sponsors_home_html(cfg, depth_prefix)
     has_mermaid = body_html.find("class=\"mermaid\"") >= 0
     home_href = depth_prefix if depth_prefix != "" else "./"
 

@@ -6,6 +6,7 @@ from config import normalize_version_track, default_doc_config
 from kdoc_parser import parse_kdoc_module
 from markdown import render_markdown, extract_toc
 from html_theme import render_api_module_html, render_page_shell
+from sponsors import resolve_sponsor_logo, render_sponsors_home_html, render_sponsors_sidebar_html
 
 def _t_parse_kdoc_class_and_function():
     src = (
@@ -95,11 +96,44 @@ def _t_version_tracks_seo_icons_and_mermaid_loader():
     assert_true(old_html.find("https://rvanveshana.github.io/demo/latest/guides/intro/") >= 0)
     assert_true(old_html.find("mermaid.esm.min.mjs") < 0)
 
+def _t_sponsors_showcase_remote_local_and_opt_in():
+    cfg = default_doc_config()
+    assert_eq(render_sponsors_home_html(cfg, ""), "")
+    assert_eq(render_sponsors_sidebar_html(cfg, ""), "")
+
+    assert_eq(resolve_sponsor_logo("https://cdn.example.com/logo.svg", "../../"), "https://cdn.example.com/logo.svg")
+    assert_eq(resolve_sponsor_logo("assets/sponsors/rva.svg", "../../"), "../../assets/sponsors/rva.svg")
+    assert_eq(resolve_sponsor_logo("assets/sponsors/rva.svg", ""), "assets/sponsors/rva.svg")
+    assert_eq(resolve_sponsor_logo("", "../../"), "")
+
+    cfg["sponsors"] = {
+        "enabled": true,
+        "title": "Sponsored By",
+        "ctaLabel": "Support via Razorpay",
+        "ctaUrl": "https://razorpay.me/@ravikiranabyadarahalli",
+        "corporateUrl": "https://rvanveshana.com",
+        "items": [
+            {"name": "RV Anveshana", "tier": "platinum", "url": "https://rvanveshana.com", "logo": "assets/sponsors/rvanveshana.svg", "tagline": "Founding Sponsor"},
+            {"name": "Cloud Co", "tier": "gold", "url": "https://cloud.example", "logo": "https://cloud.example/logo.png"},
+            {"name": "Asha Rao", "tier": "backer", "url": "https://github.com/asha", "logo": ""}
+        ]
+    }
+    wall = render_sponsors_home_html(cfg, "")
+    assert_true(wall.find("assets/sponsors/rvanveshana.svg") >= 0)
+    assert_true(wall.find("https://cloud.example/logo.png") >= 0)
+    assert_true(wall.find("Asha Rao") >= 0)
+    assert_true(wall.find("AR") >= 0)
+    assert_true(wall.find("https://razorpay.me/@ravikiranabyadarahalli") >= 0)
+    side = render_sponsors_sidebar_html(cfg, "../../")
+    assert_true(side.find("../../assets/sponsors/rvanveshana.svg") >= 0)
+    assert_true(side.find("https://cloud.example/logo.png") >= 0)
+
 def main():
     s = TestSuite("kiranadoc")
     s.test("parses KDoc classes, methods, functions & params", _t_parse_kdoc_class_and_function)
     s.test("renders badges, figures, Mermaid, callouts, links & TOC", _t_markdown_badges_mermaid_figures_and_toc)
     s.test("normalizes version tracks, SEO canonicals, icons & Mermaid loader", _t_version_tracks_seo_icons_and_mermaid_loader)
+    s.test("renders opt-in sponsors showcase with remote, local & monogram logos", _t_sponsors_showcase_remote_local_and_opt_in)
     s.finish()
 
 main()

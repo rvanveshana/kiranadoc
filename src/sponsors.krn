@@ -1,0 +1,244 @@
+# kirana: language=en
+## kiranadoc.sponsors — Optional, Configurable Tiered Sponsors Showcase (Remote or Local Logos).
+##
+## Renders a Vite/Astro-style Sponsors Showcase wall on the documentation landing page and a
+## subtle credit card in the left sidebar when `sponsors.enabled` is `true` in `kiranadoc.json`.
+## Supports remote HTTPS logo URLs, local `assets/` paths, optional `logoDark` variants, and
+## automatic styled monogram wordmarks when no logo is supplied.
+
+from markdown import esc_html
+
+def _sw(s: str, p: str) -> bool:
+    return s.length() >= p.length() and s[0 : p.length()] == p
+
+## Resolves a sponsor logo path—preserving remote `http://`, `https://`, and `data:` URLs verbatim
+## while prefixing local asset paths with `depth_prefix`.
+## @param src: Raw logo URL or local relative path from `kiranadoc.json`.
+## @param depth_prefix: Relative path prefix to the current version track root (`""` or `"../../"`).
+## @returns Resolved image `src` string (or `""` if empty).
+def resolve_sponsor_logo(src: str, depth_prefix: str) -> str:
+    s = src.strip()
+    if s == "":
+        return ""
+    if _sw(s, "http://") or _sw(s, "https://") or _sw(s, "data:") or _sw(s, "/"):
+        return s
+    clean = s.replace("\\", "/")
+    while _sw(clean, "./") or _sw(clean, "../"):
+        if _sw(clean, "./"):
+            clean = clean[2 : clean.length()]
+        else:
+            clean = clean[3 : clean.length()]
+    if _sw(clean, "docs/assets/"):
+        clean = clean[5 : clean.length()]
+    if _sw(clean, "assets/"):
+        return depth_prefix + clean
+    return depth_prefix + "assets/" + clean
+
+def _monogram(name: str) -> str:
+    words = name.strip().split(" ")
+    clean = []
+    for w in words:
+        if w != "":
+            clean.append(w)
+    if clean.length() == 0:
+        return "SP"
+    if clean.length() == 1:
+        w0 = clean[0]
+        return w0[0 : 2].upper() if w0.length() >= 2 else w0.upper()
+    return (clean[0][0 : 1] + clean[1][0 : 1]).upper()
+
+def _get_str(d: dict, key: str, fallback: str) -> str:
+    if d.contains(key):
+        val = str(d[key]).strip()
+        if val != "":
+            return val
+    return fallback
+
+def _get_bool(d: dict, key: str, fallback: bool) -> bool:
+    if d.contains(key):
+        return d[key] == true
+    return fallback
+
+def _is_enabled(cfg: dict) -> bool:
+    if not cfg.contains("sponsors"):
+        return false
+    sp = cfg["sponsors"]
+    if type(sp) != "dict":
+        return false
+    return _get_bool(sp, "enabled", false)
+
+def _render_logo_img(item: dict, depth_prefix: str, img_cls: str) -> str:
+    name = esc_html(_get_str(item, "name", "Sponsor"))
+    logo = resolve_sponsor_logo(_get_str(item, "logo", ""), depth_prefix)
+    logo_dark = resolve_sponsor_logo(_get_str(item, "logoDark", ""), depth_prefix)
+    if logo == "":
+        return ""
+    if logo_dark != "":
+        return (
+            "<img class=\"" + img_cls + " sp-img-light\" src=\"" + esc_html(logo) + "\" alt=\"" + name + "\" loading=\"lazy\">"
+            + "<img class=\"" + img_cls + " sp-img-dark\" src=\"" + esc_html(logo_dark) + "\" alt=\"" + name + "\" loading=\"lazy\">"
+        )
+    return "<img class=\"" + img_cls + "\" src=\"" + esc_html(logo) + "\" alt=\"" + name + "\" loading=\"lazy\">"
+
+## Returns the primary sponsorship URL configured in `sponsors.ctaUrl` (or `""` if disabled).
+## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
+## @returns Primary sponsor CTA URL string.
+def get_sponsor_cta_url(cfg: dict) -> str:
+    if not _is_enabled(cfg):
+        return ""
+    sp = cfg["sponsors"]
+    return _get_str(sp, "ctaUrl", "")
+
+## Renders the tiered Sponsors Showcase section for the landing page when `sponsors.enabled` is true.
+## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
+## @param depth_prefix: Relative path prefix (`""` on Home).
+## @returns HTML string for the Sponsors Showcase, or `""` when disabled.
+def render_sponsors_home_html(cfg: dict, depth_prefix: str) -> str:
+    if not _is_enabled(cfg):
+        return ""
+    sp = cfg["sponsors"]
+    if not _get_bool(sp, "showOnHome", true):
+        return ""
+
+    title = esc_html(_get_str(sp, "title", "Sponsors & Supporters"))
+    subtitle = esc_html(_get_str(sp, "subtitle", "Independent open-source software supported by our sponsors and community backers."))
+    cta_lbl = esc_html(_get_str(sp, "ctaLabel", "Support Development"))
+    cta_url = _get_str(sp, "ctaUrl", "")
+    corp_lbl = esc_html(_get_str(sp, "corporateLabel", "Corporate Sponsor"))
+    corp_url = _get_str(sp, "corporateUrl", str(cfg["sponsorUrl"]))
+    items = sp["items"] if sp.contains("items") else []
+
+    plat = []
+    gold = []
+    backers = []
+    for it in items:
+        if type(it) != "dict":
+            continue
+        tier = _get_str(it, "tier", "backer").lower()
+        if tier == "platinum" or tier == "founding":
+            plat.append(it)
+        elif tier == "gold":
+            gold.append(it)
+        else:
+            backers.append(it)
+
+    heart = "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z\"/></svg>"
+    btns = []
+    if cta_url != "":
+        btns.append("<a class=\"sp-btn sp-btn-primary\" href=\"" + esc_html(cta_url) + "\" target=\"_blank\" rel=\"noopener\">" + heart + " " + cta_lbl + "</a>")
+    if corp_url != "":
+        btns.append("<a class=\"sp-btn sp-btn-outline\" href=\"" + esc_html(corp_url) + "\" target=\"_blank\" rel=\"noopener\">" + corp_lbl + " &rarr;</a>")
+
+    out = [
+        "<section class=\"sp-wall\" aria-label=\"Sponsors\">",
+        "<div class=\"sp-head\"><div><span class=\"sp-eyebrow\">Sponsors &amp; Credit</span><h2>" + title + "</h2><p>" + subtitle + "</p></div>",
+        "<div class=\"sp-actions\">" + "".join(btns) + "</div></div>"
+    ]
+
+    if plat.length() > 0:
+        out.append("<div class=\"sp-tier\"><div class=\"sp-tier-lbl\">Founding &amp; Platinum Sponsors</div><div class=\"sp-grid sp-grid-plat\">")
+        for it in plat:
+            nm = esc_html(_get_str(it, "name", "Sponsor"))
+            u = esc_html(_get_str(it, "url", "#"))
+            tg = esc_html(_get_str(it, "tagline", ""))
+            img = _render_logo_img(it, depth_prefix, "sp-logo")
+            top = ("<div class=\"sp-logo-box\">" + img + "</div>") if img != "" else ("<div class=\"sp-mono-row\"><span class=\"sp-mono\">" + esc_html(_monogram(_get_str(it, "name", "SP"))) + "</span><strong>" + nm + "</strong></div>")
+            tg_html = ("<span class=\"sp-tag\">" + tg + "</span>") if tg != "" else ""
+            out.append("<a class=\"sp-card\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\">" + top + tg_html + "</a>")
+        slot_url = esc_html(corp_url if corp_url != "" else cta_url)
+        if slot_url != "":
+            out.append("<a class=\"sp-card sp-slot\" href=\"" + slot_url + "\" target=\"_blank\" rel=\"noopener\"><strong>Your Logo Here</strong><span>Sponsor this project and feature your brand across docs &amp; READMEs &rarr;</span></a>")
+        out.append("</div></div>")
+
+    if gold.length() > 0:
+        out.append("<div class=\"sp-tier\"><div class=\"sp-tier-lbl\">Gold Sponsors</div><div class=\"sp-grid sp-grid-gold\">")
+        for it in gold:
+            nm = esc_html(_get_str(it, "name", "Sponsor"))
+            u = esc_html(_get_str(it, "url", "#"))
+            tg = esc_html(_get_str(it, "tagline", ""))
+            img = _render_logo_img(it, depth_prefix, "sp-logo-sm")
+            top = ("<div class=\"sp-logo-box\">" + img + "</div>") if img != "" else ("<div class=\"sp-mono-row\"><span class=\"sp-mono\">" + esc_html(_monogram(_get_str(it, "name", "SP"))) + "</span><strong>" + nm + "</strong></div>")
+            tg_html = ("<span class=\"sp-tag\">" + tg + "</span>") if tg != "" else ""
+            out.append("<a class=\"sp-card\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\">" + top + tg_html + "</a>")
+        out.append("</div></div>")
+
+    if backers.length() > 0:
+        out.append("<div class=\"sp-tier\"><div class=\"sp-tier-lbl\">Community Backers</div><div class=\"sp-pills\">")
+        for it in backers:
+            nm = esc_html(_get_str(it, "name", "Backer"))
+            u = esc_html(_get_str(it, "url", "#"))
+            img = _render_logo_img(it, depth_prefix, "sp-avatar")
+            av = img if img != "" else ("<span class=\"sp-avatar-txt\">" + esc_html(_monogram(_get_str(it, "name", "BK"))) + "</span>")
+            out.append("<a class=\"sp-pill\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\">" + av + "<span>" + nm + "</span></a>")
+        out.append("</div></div>")
+
+    out.append("</section>")
+    return "\n".join(out)
+
+## Renders a subtle compact sponsor credit card at the bottom of the left sidebar when enabled.
+## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
+## @param depth_prefix: Relative path prefix to the current version track root.
+## @returns HTML string for the sidebar sponsor box, or `""` when disabled.
+def render_sponsors_sidebar_html(cfg: dict, depth_prefix: str) -> str:
+    if not _is_enabled(cfg):
+        return ""
+    sp = cfg["sponsors"]
+    if not _get_bool(sp, "showInSidebar", true):
+        return ""
+    items = sp["items"] if sp.contains("items") else []
+    featured = []
+    for it in items:
+        if type(it) != "dict":
+            continue
+        tier = _get_str(it, "tier", "backer").lower()
+        if tier == "platinum" or tier == "founding" or tier == "gold":
+            featured.append(it)
+    cta_url = _get_str(sp, "ctaUrl", str(cfg["sponsorUrl"]))
+    if featured.length() == 0 and cta_url == "":
+        return ""
+
+    out = ["<div class=\"sp-side\"><div class=\"sp-side-lbl\">Sponsored By</div>"]
+    for it in featured:
+        nm = esc_html(_get_str(it, "name", "Sponsor"))
+        u = esc_html(_get_str(it, "url", "#"))
+        img = _render_logo_img(it, depth_prefix, "sp-side-logo")
+        inner = img if img != "" else ("<strong>" + nm + "</strong>")
+        out.append("<a class=\"sp-side-card\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\" title=\"" + nm + "\">" + inner + "</a>")
+    if cta_url != "":
+        out.append("<a class=\"sp-side-cta\" href=\"" + esc_html(cta_url) + "\" target=\"_blank\" rel=\"noopener\">&hearts; Become a Sponsor</a>")
+    out.append("</div>")
+    return "\n".join(out)
+
+## Returns CSS rules styling the Sponsors Showcase wall and compact sidebar credit card.
+## @returns Minified CSS rule string.
+def sponsors_css() -> str:
+    return (
+        ".sp-wall{margin:34px 0 18px;padding:22px 24px;border-radius:14px;border:1px solid var(--border);background:linear-gradient(135deg,rgba(20,184,166,.06),rgba(245,158,11,.05))}"
+        + ".sp-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:14px;margin-bottom:18px}"
+        + ".sp-eyebrow{display:inline-block;font-size:.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.09em;color:var(--accent);margin-bottom:4px}"
+        + ".sp-head h2{margin:0 0 4px!important;padding:0!important;border:none!important;font-size:1.3rem}"
+        + ".sp-head p{margin:0;color:var(--muted);font-size:.88rem;max-width:56ch}"
+        + ".sp-actions{display:flex;flex-wrap:wrap;gap:8px}"
+        + ".sp-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 14px;border-radius:8px;font-size:.83rem;font-weight:700;text-decoration:none;transition:transform .14s,border-color .14s}"
+        + ".sp-btn:hover{transform:translateY(-1px)}"
+        + ".sp-btn-primary{background:var(--accent);color:#041316!important;border:1px solid transparent}"
+        + ".sp-btn-outline{background:var(--surface);color:var(--text)!important;border:1px solid var(--border)}.sp-btn-outline:hover{border-color:var(--accent)}"
+        + ".sp-tier{margin-top:14px}.sp-tier-lbl{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:8px}"
+        + ".sp-grid{display:grid;gap:12px}.sp-grid-plat{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}.sp-grid-gold{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}"
+        + ".sp-card{display:flex;flex-direction:column;justify-content:center;gap:6px;padding:14px 16px;border-radius:10px;border:1px solid var(--border);background:var(--surface);color:var(--text);text-decoration:none;transition:border-color .15s,transform .15s}"
+        + ".sp-card:hover{border-color:var(--accent);transform:translateY(-1px)}"
+        + ".sp-slot{border-style:dashed;background:transparent}.sp-slot strong{color:var(--accent);font-size:.92rem}.sp-slot span{font-size:.8rem;color:var(--muted)}"
+        + ".sp-logo-box{display:flex;align-items:center;min-height:42px}.sp-logo{max-height:42px;max-width:220px;width:auto;height:auto;object-fit:contain}"
+        + ".sp-logo-sm{max-height:30px;max-width:150px;width:auto;height:auto;object-fit:contain}"
+        + ".sp-img-dark{display:block}.sp-img-light{display:none}body.light .sp-img-dark{display:none}body.light .sp-img-light{display:block}"
+        + ".sp-mono-row{display:flex;align-items:center;gap:10px}.sp-mono{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;border-radius:8px;background:rgba(20,184,166,.18);color:var(--accent);font-weight:800;font-size:.82rem;flex-shrink:0}"
+        + ".sp-tag{font-size:.8rem;color:var(--muted);line-height:1.45}"
+        + ".sp-pills{display:flex;flex-wrap:wrap;gap:8px}.sp-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;border:1px solid var(--border);background:var(--surface);color:var(--text);text-decoration:none;font-size:.82rem;font-weight:600}.sp-pill:hover{border-color:var(--accent)}"
+        + ".sp-avatar,.sp-avatar-txt{width:20px;height:20px;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;font-size:.66rem;font-weight:800;background:rgba(20,184,166,.16);color:var(--accent)}"
+        + ".sp-side{margin-top:20px;padding-top:14px;border-top:1px solid var(--border)}.sp-side-lbl{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:8px}"
+        + ".sp-side-card{display:flex!important;align-items:center;justify-content:center;padding:8px!important;margin-bottom:6px;border-radius:8px!important;border:1px solid var(--border);background:var(--surface2);text-decoration:none}"
+        + ".sp-side-card:hover{border-color:var(--accent)!important;background:var(--surface2)!important}"
+        + ".sp-side-logo{max-height:36px;max-width:100%;width:auto;height:auto;object-fit:contain;display:block}"
+        + ".sp-side-cta{display:block!important;text-align:center;font-size:.78rem!important;font-weight:600;color:var(--accent)!important;padding:5px 8px!important;border-radius:6px;border:1px dashed var(--border);margin-top:4px}"
+        + ".sp-side-cta:hover{border-color:var(--accent);background:rgba(20,184,166,.08)!important}"
+    )
