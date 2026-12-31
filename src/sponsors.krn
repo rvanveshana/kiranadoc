@@ -1,11 +1,10 @@
 # kirana: language=en
-## kiranadoc.sponsors — Kirana Prism Sponsor Stage, Live Kinetic Ticker & Sticky Right-Rail Beacon.
+## kiranadoc.sponsors — Kirana Solar-Orbit Obsidian Sponsor Gallery & Minimal Right-Rail Spotlight.
 ##
-## Renders an illuminated Kirana "Ray of Light" Sponsors Showcase with orbiting light-beam borders,
-## cursor-tracking sunbeam spotlight, 60fps pause-on-hover kinetic ticker, and a sticky right-rail
-## rotating Sponsor Beacon across all documentation pages when `sponsors.enabled` is `true`.
-## Supports remote HTTPS logo URLs, local `assets/` paths, optional `logoDark` variants, and
-## automatic styled monogram medallions when no logo is supplied.
+## Renders an editorial, gallery-grade dark obsidian Sponsor Showcase cleanly at the bottom of
+## the documentation landing page (with concentric animated solar orbits, magnetic 3D tilt,
+## cursor-tracking Kirana sunbeam glow, and zero text clutter), plus a calm, logo-forward
+## Right-Rail Spotlight below `ON THIS PAGE` across all guide and API pages.
 
 from markdown import esc_html
 
@@ -82,10 +81,7 @@ def _render_logo_img(item: dict, depth_prefix: str, img_cls: str) -> str:
     if logo == "":
         return ""
     if logo_dark != "":
-        return (
-            "<img class=\"" + img_cls + " kp-img-light\" src=\"" + esc_html(logo) + "\" alt=\"" + name + "\" loading=\"lazy\">"
-            + "<img class=\"" + img_cls + " kp-img-dark\" src=\"" + esc_html(logo_dark) + "\" alt=\"" + name + "\" loading=\"lazy\">"
-        )
+        return "<img class=\"" + img_cls + "\" src=\"" + esc_html(logo_dark) + "\" alt=\"" + name + "\" loading=\"lazy\">"
     return "<img class=\"" + img_cls + "\" src=\"" + esc_html(logo) + "\" alt=\"" + name + "\" loading=\"lazy\">"
 
 ## Returns the primary sponsorship URL configured in `sponsors.ctaUrl` (or `""` if disabled).
@@ -97,32 +93,28 @@ def get_sponsor_cta_url(cfg: dict) -> str:
     sp = cfg["sponsors"]
     return _get_str(sp, "ctaUrl", "")
 
-## Reports whether the sticky right-rail Sponsor Beacon should be shown on documentation pages.
+## Reports whether the sticky right-rail Sponsor Spotlight should be shown on documentation pages.
 ## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
-## @returns `true` if the right-rail beacon is enabled.
+## @returns `true` if the right-rail spotlight is enabled.
 def has_right_rail_sponsors(cfg: dict) -> bool:
     if not _is_enabled(cfg):
         return false
     sp = cfg["sponsors"]
     return _get_bool(sp, "showInRightRail", true)
 
-## Injects the Home Kirana Prism Sponsor Stage right below the first `</h1>` heading (above the fold).
+## Appends the Kirana Solar-Orbit Sponsor Gallery cleanly at the bottom of the landing page.
 ## @param body_html: Rendered landing page HTML body.
-## @param stage_html: Rendered Kirana Prism Sponsor Stage HTML.
-## @returns Combined HTML string with prominent above-the-fold placement.
+## @param stage_html: Rendered Kirana Solar-Orbit Gallery HTML.
+## @returns Combined HTML string with bottom architectural showcase placement.
 def inject_home_stage(body_html: str, stage_html: str) -> str:
     if stage_html == "":
         return body_html
-    idx = body_html.find("</h1>")
-    if idx >= 0:
-        cut = idx + 5
-        return body_html[0 : cut] + "\n" + stage_html + "\n" + body_html[cut : body_html.length()]
-    return stage_html + "\n" + body_html
+    return body_html + "\n" + stage_html
 
-## Renders the illuminated Kirana Prism Sponsor Stage & Live Kinetic Marquee for the landing page.
+## Renders the editorial Kirana Solar-Orbit Obsidian Sponsor Gallery for the bottom of the Home page.
 ## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
 ## @param depth_prefix: Relative path prefix (`""` on Home).
-## @returns HTML string for the Kirana Prism Sponsor Stage, or `""` when disabled.
+## @returns HTML string for the Obsidian Solar-Orbit Gallery, or `""` when disabled.
 def render_sponsors_home_html(cfg: dict, depth_prefix: str) -> str:
     if not _is_enabled(cfg):
         return ""
@@ -130,11 +122,10 @@ def render_sponsors_home_html(cfg: dict, depth_prefix: str) -> str:
     if not _get_bool(sp, "showOnHome", true):
         return ""
 
-    title = esc_html(_get_str(sp, "title", "Powered by Our Sponsors"))
-    subtitle = esc_html(_get_str(sp, "subtitle", "Independent open-source engineering illuminated by our sponsors and community backers."))
-    cta_lbl = esc_html(_get_str(sp, "ctaLabel", "Support via Razorpay"))
+    title = esc_html(_get_str(sp, "title", "Illuminated by Our Sponsors"))
+    cta_lbl = esc_html(_get_str(sp, "ctaLabel", "Back via Razorpay"))
     cta_url = _get_str(sp, "ctaUrl", "")
-    corp_lbl = esc_html(_get_str(sp, "corporateLabel", "Sponsor via RV Anveshana"))
+    corp_lbl = esc_html(_get_str(sp, "corporateLabel", "Partner via RV Anveshana"))
     corp_url = _get_str(sp, "corporateUrl", str(cfg["sponsorUrl"]))
     items = sp["items"] if sp.contains("items") else []
 
@@ -152,89 +143,81 @@ def render_sponsors_home_html(cfg: dict, depth_prefix: str) -> str:
         else:
             backers.append(it)
 
-    heart = "<svg viewBox=\"0 0 24 24\" width=\"14\" height=\"14\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z\"/></svg>"
-    btns = []
-    if cta_url != "":
-        btns.append("<a class=\"kp-btn kp-btn-glow\" href=\"" + esc_html(cta_url) + "\" target=\"_blank\" rel=\"noopener\">" + heart + " " + cta_lbl + "</a>")
-    if corp_url != "":
-        btns.append("<a class=\"kp-btn kp-btn-glass\" href=\"" + esc_html(corp_url) + "\" target=\"_blank\" rel=\"noopener\">" + corp_lbl + " &rarr;</a>")
+    heart = "<svg viewBox=\"0 0 24 24\" width=\"13\" height=\"13\" fill=\"currentColor\" aria-hidden=\"true\"><path d=\"M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z\"/></svg>"
 
     out = [
-        "<section class=\"kp-stage\" aria-label=\"Sponsors Showcase\">",
-        "<div class=\"kp-aurora\" aria-hidden=\"true\"></div>",
-        "<div class=\"kp-inner\">",
-        "<div class=\"kp-top\"><div><span class=\"kp-live-pill\"><span class=\"kp-dot\"></span>SPONSORS &amp; ECOSYSTEM CREDIT</span><h2 class=\"kp-title\">" + title + "</h2><p class=\"kp-sub\">" + subtitle + "</p></div>",
-        "<div class=\"kp-actions\">" + "".join(btns) + "</div></div>"
+        "<section class=\"ko-gallery\" aria-label=\"Sponsors\">",
+        "<div class=\"ko-horizon\" aria-hidden=\"true\"></div>",
+        "<div class=\"ko-nebula\" aria-hidden=\"true\"></div>",
+        "<div class=\"ko-wrap\">",
+        "<div class=\"ko-hdr\"><span class=\"ko-eyebrow\">SPONSORS</span><h2>" + title + "</h2></div>"
     ]
 
     if plat.length() > 0:
-        out.append("<div class=\"kp-grid kp-grid-plat\">")
+        out.append("<div class=\"ko-orbit-row\">")
         for it in plat:
             nm = esc_html(_get_str(it, "name", "Sponsor"))
             u = esc_html(_get_str(it, "url", "#"))
-            tg = esc_html(_get_str(it, "tagline", ""))
             show_name = _get_bool(it, "showName", true)
-            img = _render_logo_img(it, depth_prefix, "kp-emblem-img")
-            medallion = ("<div class=\"kp-medallion\">" + img + "</div>") if img != "" else ("<div class=\"kp-medallion kp-mono\">" + esc_html(_monogram(_get_str(it, "name", "SP"))) + "</div>")
-            label_block = ("<div class=\"kp-meta\"><span class=\"kp-tier-chip\">FOUNDING &middot; PLATINUM</span><strong>" + nm + "</strong>" + ("<span class=\"kp-tag\">" + tg + "</span>" if tg != "" else "") + "</div>") if show_name else ("<div class=\"kp-meta\"><span class=\"kp-tier-chip\">PLATINUM</span>" + ("<span class=\"kp-tag\">" + tg + "</span>" if tg != "" else "") + "</div>")
-            out.append("<a class=\"kp-prism\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\"><div class=\"kp-prism-in\">" + medallion + label_block + "<span class=\"kp-arrow\">&nearr;</span></div></a>")
+            img = _render_logo_img(it, depth_prefix, "ko-emblem")
+            core = img if img != "" else ("<span class=\"ko-mono\">" + esc_html(_monogram(_get_str(it, "name", "SP"))) + "</span>")
+            nm_html = ("<strong class=\"ko-brand\">" + nm + "</strong>") if show_name else ""
+            out.append(
+                "<a class=\"ko-hero-tile\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\">"
+                + "<div class=\"ko-rings\" aria-hidden=\"true\"><span class=\"ko-ring r1\"><i></i></span><span class=\"ko-ring r2\"><i></i></span></div>"
+                + "<div class=\"ko-core\">" + core + "</div>"
+                + nm_html
+                + "<span class=\"ko-tier-tag\">FOUNDING SPONSOR</span>"
+                + "</a>"
+            )
         slot_url = esc_html(corp_url if corp_url != "" else cta_url)
         if slot_url != "":
             out.append(
-                "<a class=\"kp-slot\" href=\"" + slot_url + "\" target=\"_blank\" rel=\"noopener\">"
-                + "<div class=\"kp-slot-shine\" aria-hidden=\"true\"></div>"
-                + "<span class=\"kp-slot-badge\">&#10022; OPEN SPOTLIGHT</span>"
-                + "<strong>Put Your Brand in the Beam</strong>"
-                + "<span>Get your logo, tagline &amp; backlink featured live across all KiranaLang docs, guides &amp; READMEs &rarr;</span>"
+                "<a class=\"ko-open-tile\" href=\"" + slot_url + "\" target=\"_blank\" rel=\"noopener\">"
+                + "<span class=\"ko-plus\" aria-hidden=\"true\">+</span>"
+                + "<strong>Your Logo Here</strong>"
+                + "<span class=\"ko-open-sub\">Platinum &amp; Gold Slot</span>"
                 + "</a>"
             )
         out.append("</div>")
 
     if gold.length() > 0:
-        out.append("<div class=\"kp-tier-row\"><div class=\"kp-tier-lbl\">Gold Sponsors</div><div class=\"kp-grid kp-grid-gold\">")
+        out.append("<div class=\"ko-gold-wrap\"><div class=\"ko-sub-lbl\">GOLD SPONSORS</div><div class=\"ko-gold-grid\">")
         for it in gold:
             nm = esc_html(_get_str(it, "name", "Sponsor"))
             u = esc_html(_get_str(it, "url", "#"))
-            tg = esc_html(_get_str(it, "tagline", ""))
-            img = _render_logo_img(it, depth_prefix, "kp-gold-img")
-            med = ("<div class=\"kp-medallion-sm\">" + img + "</div>") if img != "" else ("<div class=\"kp-medallion-sm kp-mono\">" + esc_html(_monogram(_get_str(it, "name", "SP"))) + "</div>")
-            out.append("<a class=\"kp-gold-card\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\">" + med + "<div><strong>" + nm + "</strong>" + ("<span class=\"kp-tag\">" + tg + "</span>" if tg != "" else "") + "</div></a>")
+            img = _render_logo_img(it, depth_prefix, "ko-gold-logo")
+            inner = img if img != "" else ("<span class=\"ko-mono-sm\">" + esc_html(_monogram(_get_str(it, "name", "SP"))) + "</span>")
+            out.append("<a class=\"ko-gold-tile\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\">" + inner + "<span>" + nm + "</span></a>")
         out.append("</div></div>")
 
     if backers.length() > 0:
-        out.append("<div class=\"kp-tier-row\"><div class=\"kp-tier-lbl\">Community Backers</div><div class=\"kp-backers\">")
+        out.append("<div class=\"ko-backers-wrap\"><div class=\"ko-sub-lbl\">COMMUNITY BACKERS</div><div class=\"ko-marquee\"><div class=\"ko-marquee-track\">")
+        bp = []
         for it in backers:
             nm = esc_html(_get_str(it, "name", "Backer"))
             u = esc_html(_get_str(it, "url", "#"))
-            img = _render_logo_img(it, depth_prefix, "kp-av-img")
-            av = img if img != "" else ("<span class=\"kp-av-txt\">" + esc_html(_monogram(_get_str(it, "name", "BK"))) + "</span>")
-            out.append("<a class=\"kp-backer-pill\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\">" + av + "<span>" + nm + "</span></a>")
-        out.append("</div></div>")
+            img = _render_logo_img(it, depth_prefix, "ko-av")
+            av = img if img != "" else ("<span class=\"ko-av-t\">" + esc_html(_monogram(_get_str(it, "name", "BK"))) + "</span>")
+            bp.append("<a class=\"ko-backer\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\">" + av + "<span>" + nm + "</span></a>")
+        bstr = "".join(bp)
+        out.append(bstr + bstr + bstr + "</div></div></div>")
 
-    # Live 60fps kinetic sponsor ticker (pauses on hover)
-    tick_items = []
-    for it in items:
-        if type(it) != "dict":
-            continue
-        nm = esc_html(_get_str(it, "name", "Sponsor"))
-        tr = esc_html(_get_str(it, "tier", "sponsor").upper())
-        u = esc_html(_get_str(it, "url", "#"))
-        tick_items.append("<a class=\"kp-tick-item\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\"><span class=\"kp-star\">&#10022;</span><strong>" + nm + "</strong><em>" + tr + "</em></a>")
-    if corp_url != "":
-        tick_items.append("<a class=\"kp-tick-item\" href=\"" + esc_html(corp_url) + "\" target=\"_blank\" rel=\"noopener\"><span class=\"kp-star\">&#10022;</span><span>Corporate Sponsorship &amp; Commercial Support via <strong>RV Anveshana</strong></span></a>")
+    act = []
     if cta_url != "":
-        tick_items.append("<a class=\"kp-tick-item\" href=\"" + esc_html(cta_url) + "\" target=\"_blank\" rel=\"noopener\"><span class=\"kp-star\">&#10022;</span><span>Back Independent Open-Source R&amp;D via <strong>Razorpay</strong></span></a>")
-    tick_seq = "".join(tick_items)
-    if tick_seq != "":
-        out.append("<div class=\"kp-ticker\" aria-label=\"Live Sponsor Stream\"><div class=\"kp-ticker-track\">" + tick_seq + tick_seq + tick_seq + "</div></div>")
+        act.append("<a class=\"ko-act ko-act-warm\" href=\"" + esc_html(cta_url) + "\" target=\"_blank\" rel=\"noopener\">" + heart + " " + cta_lbl + "</a>")
+    if corp_url != "":
+        act.append("<a class=\"ko-act ko-act-ghost\" href=\"" + esc_html(corp_url) + "\" target=\"_blank\" rel=\"noopener\">" + corp_lbl + " &rarr;</a>")
+    if act.length() > 0:
+        out.append("<div class=\"ko-bar\">" + "".join(act) + "</div>")
 
     out.append("</div></section>")
     return "\n".join(out)
 
-## Renders the illuminated sticky Right-Rail Kirana Sponsor Beacon (placed right below ON THIS PAGE).
+## Renders a calm, logo-forward obsidian Right-Rail Spotlight right below `ON THIS PAGE`.
 ## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
 ## @param depth_prefix: Relative path prefix to the current version track root.
-## @returns HTML string for the right-rail Sponsor Beacon, or `""` when disabled.
+## @returns HTML string for the right-rail spotlight, or `""` when disabled.
 def render_sponsors_beacon_html(cfg: dict, depth_prefix: str) -> str:
     if not has_right_rail_sponsors(cfg):
         return ""
@@ -248,47 +231,43 @@ def render_sponsors_beacon_html(cfg: dict, depth_prefix: str) -> str:
         if tier == "platinum" or tier == "founding" or tier == "gold":
             featured.append(it)
     cta_url = _get_str(sp, "ctaUrl", str(cfg["sponsorUrl"]))
-    corp_url = _get_str(sp, "corporateUrl", str(cfg["sponsorUrl"]))
     if featured.length() == 0 and cta_url == "":
         return ""
 
-    out = ["<div class=\"kp-beacon\" data-kp-rot=\"6000\">", "<div class=\"kp-beacon-hd\"><span class=\"kp-dot\"></span>SPONSORED BY</div>"]
+    out = ["<div class=\"ko-rail\" data-kp-rot=\"6000\">", "<div class=\"ko-rail-lbl\">SPONSORED BY</div>"]
     idx = 0
     for it in featured:
         nm = esc_html(_get_str(it, "name", "Sponsor"))
         u = esc_html(_get_str(it, "url", "#"))
-        tg = esc_html(_get_str(it, "tagline", "Founding Sponsor"))
         tr = esc_html(_get_str(it, "tier", "platinum").upper())
-        img = _render_logo_img(it, depth_prefix, "kp-b-logo")
-        med = ("<div class=\"kp-b-med\">" + img + "</div>") if img != "" else ("<div class=\"kp-b-med kp-mono\">" + esc_html(_monogram(_get_str(it, "name", "SP"))) + "</div>")
+        img = _render_logo_img(it, depth_prefix, "ko-rail-logo")
+        med = img if img != "" else ("<span class=\"ko-mono-sm\">" + esc_html(_monogram(_get_str(it, "name", "SP"))) + "</span>")
         act = " active" if idx == 0 else ""
         out.append(
-            "<a class=\"kp-b-card" + act + "\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\" data-kp-slide=\"" + str(idx) + "\">"
-            + "<div class=\"kp-b-in\">"
-            + "<div class=\"kp-b-row\">" + med + "<div class=\"kp-b-meta\"><span class=\"kp-b-tier\">" + tr + "</span><strong>" + nm + "</strong></div></div>"
-            + "<span class=\"kp-b-tag\">" + tg + "</span>"
-            + "<div class=\"kp-b-beam\"><span></span></div>"
-            + "</div></a>"
+            "<a class=\"ko-rail-tile" + act + "\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\" data-kp-slide=\"" + str(idx) + "\">"
+            + "<div class=\"ko-rail-orb\">" + med + "</div>"
+            + "<strong>" + nm + "</strong>"
+            + "<span class=\"ko-rail-tier\">" + tr + "</span>"
+            + "</a>"
         )
         idx = idx + 1
 
     if featured.length() > 1:
-        dots = ["<div class=\"kp-b-dots\">"]
+        dots = ["<div class=\"ko-rail-dots\">"]
         di = 0
         while di < featured.length():
             dact = " active" if di == 0 else ""
-            dots.append("<button type=\"button\" class=\"kp-b-dot" + dact + "\" data-kp-go=\"" + str(di) + "\" aria-label=\"Show sponsor " + str(di + 1) + "\"></button>")
+            dots.append("<button type=\"button\" class=\"ko-rail-dot" + dact + "\" data-kp-go=\"" + str(di) + "\" aria-label=\"Sponsor " + str(di + 1) + "\"></button>")
             di = di + 1
         dots.append("</div>")
         out.append("".join(dots))
 
-    join_url = esc_html(cta_url if cta_url != "" else corp_url)
-    if join_url != "":
-        out.append("<a class=\"kp-b-cta\" href=\"" + join_url + "\" target=\"_blank\" rel=\"noopener\">&#10022; Put Your Brand Here &rarr;</a>")
+    if cta_url != "":
+        out.append("<a class=\"ko-rail-join\" href=\"" + esc_html(cta_url) + "\" target=\"_blank\" rel=\"noopener\">&hearts; Become a Sponsor</a>")
     out.append("</div>")
     return "\n".join(out)
 
-## Renders a sleek compact mobile sponsor strip shown above the footer on screens where right TOC hides.
+## Renders a sleek compact dark sponsor strip above the footer on mobile viewports (< 1120px).
 ## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
 ## @param depth_prefix: Relative path prefix to the current version track root.
 ## @returns HTML string for the compact mobile sponsor strip, or `""` when disabled.
@@ -306,96 +285,83 @@ def render_sponsors_mobile_strip_html(cfg: dict, depth_prefix: str) -> str:
         return ""
     nm = esc_html(_get_str(first, "name", "RV Anveshana"))
     u = esc_html(_get_str(first, "url", "https://rvanveshana.com"))
-    img = _render_logo_img(first, depth_prefix, "kp-mob-logo")
+    img = _render_logo_img(first, depth_prefix, "ko-mob-logo")
     cta = esc_html(_get_str(sp, "ctaUrl", "https://razorpay.me/@ravikiranabyadarahalli"))
     return (
-        "<div class=\"kp-mob-bar\">"
-        + "<a class=\"kp-mob-sp\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\">"
+        "<div class=\"ko-mob\">"
+        + "<a class=\"ko-mob-brand\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\">"
         + (img if img != "" else "") + "<div><small>SPONSORED BY</small><strong>" + nm + "</strong></div></a>"
-        + "<a class=\"kp-mob-cta\" href=\"" + cta + "\" target=\"_blank\" rel=\"noopener\">&hearts; Sponsor</a>"
+        + "<a class=\"ko-mob-btn\" href=\"" + cta + "\" target=\"_blank\" rel=\"noopener\">&hearts; Sponsor</a>"
         + "</div>"
     )
 
-## Compatibility alias retained for existing callers; delegates to the right-rail beacon helper.
+## Compatibility alias retained for existing callers.
 ## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
 ## @param depth_prefix: Relative path prefix.
-## @returns Empty string (sidebar placement is superseded by the prominent Right-Rail Beacon).
+## @returns Empty string.
 def render_sponsors_sidebar_html(cfg: dict, depth_prefix: str) -> str:
     return ""
 
-## Returns GPU-accelerated CSS for the Kirana Prism Sponsor Stage, Kinetic Ticker, and Right-Rail Beacon.
+## Returns GPU-accelerated CSS for the Kirana Solar-Orbit Obsidian Gallery and minimal Right-Rail Spotlight.
 ## @returns Minified CSS rule string.
 def sponsors_css() -> str:
     return (
-        "@keyframes kp-spin{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}"
-        + "@keyframes kp-aurora{0%,100%{transform:translate3d(-4%,-4%,0) scale(1)}50%{transform:translate3d(4%,4%,0) scale(1.06)}}"
-        + "@keyframes kp-pulse{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(20,184,166,.55)}50%{opacity:.7;box-shadow:0 0 0 6px rgba(20,184,166,0)}}"
-        + "@keyframes kp-marquee{0%{transform:translate3d(0,0,0)}100%{transform:translate3d(-33.333%,0,0)}}"
-        + "@keyframes kp-sheen{0%{transform:translateX(-120%) skewX(-22deg)}100%{transform:translateX(260%) skewX(-22deg)}}"
-        + "@keyframes kp-beam{0%{transform:scaleX(0)}100%{transform:scaleX(1)}}"
-        + ".kp-stage{position:relative;margin:18px 0 26px;border-radius:16px;border:1px solid var(--border);background:radial-gradient(120% 100% at 10% 0%,rgba(20,184,166,.12),transparent 55%),radial-gradient(90% 90% at 95% 100%,rgba(245,158,11,.13),transparent 55%),var(--surface);overflow:hidden}"
-        + ".kp-aurora{position:absolute;inset:-40%;background:radial-gradient(circle at 25% 30%,rgba(20,184,166,.12),transparent 42%),radial-gradient(circle at 75% 70%,rgba(245,158,11,.11),transparent 42%);animation:kp-aurora 14s ease-in-out infinite;pointer-events:none}"
-        + ".kp-inner{position:relative;z-index:1;padding:20px 22px 16px}"
-        + ".kp-top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:16px}"
-        + ".kp-live-pill{display:inline-flex;align-items:center;gap:7px;font-size:.67rem;font-weight:800;letter-spacing:.1em;color:var(--accent);margin-bottom:5px}"
-        + ".kp-dot{width:7px;height:7px;border-radius:50%;background:var(--accent);display:inline-block;animation:kp-pulse 2.2s infinite}"
-        + ".kp-title{margin:0 0 3px!important;padding:0!important;border:none!important;font-size:1.22rem;line-height:1.25}"
-        + ".kp-sub{margin:0;color:var(--muted);font-size:.86rem;max-width:56ch}"
-        + ".kp-actions{display:flex;flex-wrap:wrap;gap:8px}"
-        + ".kp-btn{display:inline-flex;align-items:center;gap:6px;padding:7px 13px;border-radius:8px;font-size:.81rem;font-weight:700;text-decoration:none;transition:transform .16s,box-shadow .16s,border-color .16s}"
-        + ".kp-btn:hover{transform:translateY(-1px)}"
-        + ".kp-btn-glow{background:linear-gradient(135deg,#f59e0b,#14b8a6);color:#041316!important;box-shadow:0 4px 16px rgba(20,184,166,.28)}"
-        + ".kp-btn-glass{background:rgba(255,255,255,.04);color:var(--text)!important;border:1px solid var(--border)}body.light .kp-btn-glass{background:rgba(15,23,42,.04)}.kp-btn-glass:hover{border-color:var(--accent)}"
-        + ".kp-grid{display:grid;gap:12px}.kp-grid-plat{grid-template-columns:repeat(auto-fit,minmax(250px,1fr))}.kp-grid-gold{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}"
-        + ".kp-prism{position:relative;display:block;padding:1.5px;border-radius:13px;text-decoration:none;color:var(--text);overflow:hidden;transition:transform .18s ease,box-shadow .2s ease}"
-        + ".kp-prism::before{content:\"\";position:absolute;inset:-60%;background:conic-gradient(from 0deg,transparent 0deg,rgba(245,158,11,.85) 60deg,rgba(20,184,166,.95) 130deg,transparent 210deg);animation:kp-spin 7s linear infinite}"
-        + ".kp-prism:hover{transform:translateY(-2px);box-shadow:0 12px 30px rgba(20,184,166,.2)}"
-        + ".kp-prism-in{position:relative;z-index:1;display:flex;align-items:center;gap:14px;padding:15px 16px;border-radius:11.5px;height:100%;background:radial-gradient(240px circle at var(--mx,50%) var(--my,50%),rgba(20,184,166,.16),transparent 65%),var(--surface2)}"
-        + ".kp-medallion{width:54px;height:54px;border-radius:12px;display:flex;align-items:center;justify-content:center;padding:6px;background:rgba(15,23,42,.75);border:1px solid rgba(255,255,255,.1);flex-shrink:0;box-shadow:0 0 18px rgba(20,184,166,.18)}body.light .kp-medallion{background:#ffffff;border-color:var(--border)}"
-        + ".kp-emblem-img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;filter:drop-shadow(0 0 8px rgba(245,158,11,.22))}"
-        + ".kp-meta{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}"
-        + ".kp-tier-chip{font-size:.63rem;font-weight:800;letter-spacing:.09em;color:#fbbf24}body.light .kp-tier-chip{color:#b45309}"
-        + ".kp-meta strong{font-size:1.05rem;line-height:1.2;color:var(--text)}"
-        + ".kp-tag{font-size:.78rem;color:var(--muted);line-height:1.38}"
-        + ".kp-arrow{font-size:1rem;color:var(--accent);opacity:.7;transition:transform .16s,opacity .16s}.kp-prism:hover .kp-arrow{transform:translate(2px,-2px);opacity:1}"
-        + ".kp-slot{position:relative;display:flex;flex-direction:column;justify-content:center;gap:4px;padding:15px 17px;border-radius:13px;border:1px dashed rgba(20,184,166,.45);background:linear-gradient(135deg,rgba(20,184,166,.06),rgba(245,158,11,.05));text-decoration:none;color:var(--text);overflow:hidden;transition:border-color .16s,transform .16s}"
-        + ".kp-slot:hover{border-color:var(--accent);transform:translateY(-2px)}"
-        + ".kp-slot-shine{position:absolute;top:0;bottom:0;width:45%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.08),transparent);animation:kp-sheen 4.8s ease-in-out infinite;pointer-events:none}"
-        + ".kp-slot-badge{font-size:.64rem;font-weight:800;letter-spacing:.09em;color:var(--accent)}"
-        + ".kp-slot strong{font-size:.98rem;color:var(--text)}.kp-slot span:last-child{font-size:.79rem;color:var(--muted);line-height:1.4}"
-        + ".kp-tier-row{margin-top:12px}.kp-tier-lbl{font-size:.68rem;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin-bottom:6px}"
-        + ".kp-gold-card{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--border);background:var(--surface2);color:var(--text);text-decoration:none;transition:border-color .15s,transform .15s}.kp-gold-card:hover{border-color:var(--accent);transform:translateY(-1px)}"
-        + ".kp-medallion-sm{width:38px;height:38px;border-radius:9px;display:flex;align-items:center;justify-content:center;padding:4px;background:rgba(15,23,42,.6);border:1px solid var(--border);flex-shrink:0}body.light .kp-medallion-sm{background:#fff}"
-        + ".kp-gold-img{max-width:100%;max-height:100%;object-fit:contain}"
-        + ".kp-mono{font-weight:800;color:var(--accent);font-size:.86rem}"
-        + ".kp-backers{display:flex;flex-wrap:wrap;gap:8px}.kp-backer-pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;border:1px solid var(--border);background:var(--surface2);color:var(--text);text-decoration:none;font-size:.8rem;font-weight:600}.kp-backer-pill:hover{border-color:var(--accent)}"
-        + ".kp-av-img,.kp-av-txt{width:20px;height:20px;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;font-size:.65rem;font-weight:800;background:rgba(20,184,166,.18);color:var(--accent)}"
-        + ".kp-img-dark{display:block}.kp-img-light{display:none}body.light .kp-img-dark{display:none}body.light .kp-img-light{display:block}"
-        + ".kp-ticker{margin-top:14px;padding-top:10px;border-top:1px solid var(--border);overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent);mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}"
-        + ".kp-ticker-track{display:flex;width:max-content;gap:24px;animation:kp-marquee 26s linear infinite}.kp-ticker:hover .kp-ticker-track{animation-play-state:paused}"
-        + ".kp-tick-item{display:inline-flex;align-items:center;gap:7px;font-size:.78rem;color:var(--muted);text-decoration:none;white-space:nowrap}.kp-tick-item:hover{color:var(--text)}"
-        + ".kp-tick-item strong{color:var(--text);font-weight:700}.kp-tick-item em{font-style:normal;font-size:.65rem;font-weight:700;padding:1px 6px;border-radius:999px;background:rgba(20,184,166,.14);color:var(--accent)}"
-        + ".kp-star{color:#f59e0b;font-size:.82rem}"
-        + ".kp-beacon{margin-top:18px;padding-top:14px;border-top:1px solid var(--border)}"
-        + ".kp-beacon-hd{display:flex;align-items:center;gap:6px;font-size:.66rem;font-weight:800;letter-spacing:.1em;color:var(--muted);margin-bottom:9px}"
-        + ".kp-b-card{position:relative;display:none;padding:1.5px;border-radius:12px;text-decoration:none;color:var(--text);overflow:hidden;transition:transform .16s,box-shadow .16s}"
-        + ".kp-b-card.active{display:block}"
-        + ".kp-b-card::before{content:\"\";position:absolute;inset:-70%;background:conic-gradient(from 0deg,transparent 0deg,rgba(245,158,11,.8) 55deg,rgba(20,184,166,.95) 125deg,transparent 200deg);animation:kp-spin 8s linear infinite}"
-        + ".kp-b-card:hover{transform:translateY(-1px);box-shadow:0 8px 22px rgba(20,184,166,.18)}"
-        + ".kp-b-in{position:relative;z-index:1;padding:11px 11px 9px;border-radius:10.5px;background:var(--surface2);display:flex;flex-direction:column;gap:7px}"
-        + ".kp-b-row{display:flex;align-items:center;gap:9px}"
-        + ".kp-b-med{width:38px;height:38px;border-radius:9px;padding:4px;background:rgba(15,23,42,.8);border:1px solid rgba(255,255,255,.1);display:flex;align-items:center;justify-content:center;flex-shrink:0}body.light .kp-b-med{background:#fff;border-color:var(--border)}"
-        + ".kp-b-logo{max-width:100%;max-height:100%;object-fit:contain}"
-        + ".kp-b-meta{display:flex;flex-direction:column;min-width:0}.kp-b-tier{font-size:.58rem;font-weight:800;letter-spacing:.09em;color:#fbbf24}body.light .kp-b-tier{color:#b45309}.kp-b-meta strong{font-size:.86rem;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}"
-        + ".kp-b-tag{font-size:.73rem;color:var(--muted);line-height:1.38}"
-        + ".kp-b-beam{height:2px;border-radius:2px;background:rgba(255,255,255,.07);overflow:hidden;margin-top:2px}.kp-b-beam span{display:block;height:100%;background:linear-gradient(90deg,#f59e0b,#14b8a6);transform-origin:left;animation:kp-beam 6s linear infinite}"
-        + ".kp-beacon:hover .kp-b-beam span{animation-play-state:paused}"
-        + ".kp-b-dots{display:flex;justify-content:center;gap:5px;margin-top:7px}.kp-b-dot{width:14px;height:4px;border-radius:4px;border:none;background:var(--border);cursor:pointer;padding:0}.kp-b-dot.active{background:var(--accent);width:22px}"
-        + ".kp-b-cta{display:block;margin-top:8px;text-align:center;font-size:.75rem;font-weight:700;color:var(--accent)!important;text-decoration:none;padding:6px 8px;border-radius:8px;border:1px dashed rgba(20,184,166,.4);background:rgba(20,184,166,.05);transition:background .15s,border-color .15s}.kp-b-cta:hover{background:rgba(20,184,166,.12);border-color:var(--accent)}"
-        + ".kp-mob-bar{display:none;margin-top:24px;padding:10px 12px;border-radius:11px;border:1px solid var(--border);background:linear-gradient(135deg,rgba(20,184,166,.08),rgba(245,158,11,.07));align-items:center;justify-content:space-between;gap:10px}"
-        + ".kp-mob-sp{display:flex;align-items:center;gap:9px;text-decoration:none;color:var(--text);min-width:0}.kp-mob-sp small{display:block;font-size:.6rem;letter-spacing:.09em;color:var(--accent);font-weight:800}.kp-mob-sp strong{font-size:.86rem}"
-        + ".kp-mob-logo{width:30px;height:30px;object-fit:contain;flex-shrink:0}"
-        + ".kp-mob-cta{padding:5px 10px;border-radius:7px;background:var(--accent);color:#041316!important;font-size:.76rem;font-weight:700;text-decoration:none;white-space:nowrap}"
-        + "@media(max-width:1120px){.kp-mob-bar{display:flex}}"
-        + "@media(prefers-reduced-motion:reduce){.kp-aurora,.kp-prism::before,.kp-b-card::before,.kp-ticker-track,.kp-slot-shine,.kp-dot,.kp-b-beam span{animation:none!important}}"
+        "@keyframes ko-rot{0%{transform:rotate(0deg)}100%{transform:rotate(360deg)}}"
+        + "@keyframes ko-rot-rev{0%{transform:rotate(360deg)}100%{transform:rotate(0deg)}}"
+        + "@keyframes ko-marquee{0%{transform:translate3d(0,0,0)}100%{transform:translate3d(-33.333%,0,0)}}"
+        + ".ko-gallery{position:relative;margin:42px 0 18px;border-radius:18px;background:#080a0f;color:#f1f5f9;border:1px solid #1e293b;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.28)}"
+        + ".ko-horizon{position:absolute;top:0;left:12%;right:12%;height:1px;background:linear-gradient(90deg,transparent,#f59e0b 35%,#14b8a6 65%,transparent);opacity:.9}"
+        + ".ko-nebula{position:absolute;inset:0;background:radial-gradient(60% 55% at 50% 0%,rgba(245,158,11,.13),transparent 68%),radial-gradient(50% 50% at 50% 100%,rgba(20,184,166,.12),transparent 70%);pointer-events:none}"
+        + ".ko-wrap{position:relative;z-index:1;padding:34px 28px 26px;text-align:center}"
+        + ".ko-hdr{margin-bottom:26px}.ko-eyebrow{display:inline-block;font-size:.66rem;font-weight:800;letter-spacing:.2em;color:#5eead4;margin-bottom:6px}"
+        + ".ko-hdr h2{margin:0!important;padding:0!important;border:none!important;font-size:1.38rem;font-weight:700;color:#f8fafc;letter-spacing:-.01em}"
+        + ".ko-orbit-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:16px;max-width:680px;margin:0 auto}"
+        + ".ko-hero-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:210px;padding:24px 18px;border-radius:16px;background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%),rgba(245,158,11,.16),transparent 70%),rgba(17,22,33,.82);border:1px solid rgba(148,163,184,.18);text-decoration:none;color:#f8fafc;overflow:hidden;transition:transform .22s ease,border-color .22s ease,box-shadow .22s ease;transform-style:preserve-3d}"
+        + ".ko-hero-tile:hover{border-color:rgba(245,158,11,.55);box-shadow:0 16px 38px rgba(0,0,0,.45),0 0 28px rgba(245,158,11,.14)}"
+        + ".ko-rings{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}"
+        + ".ko-ring{position:absolute;border-radius:50%;border:1px solid rgba(148,163,184,.13)}"
+        + ".ko-ring.r1{width:118px;height:118px;animation:ko-rot 18s linear infinite}.ko-ring.r2{width:168px;height:168px;border-style:dashed;border-color:rgba(94,234,212,.14);animation:ko-rot-rev 28s linear infinite}"
+        + ".ko-ring i{position:absolute;top:-3px;left:50%;width:6px;height:6px;margin-left:-3px;border-radius:50%;background:#f59e0b;box-shadow:0 0 10px #f59e0b}"
+        + ".ko-ring.r2 i{background:#14b8a6;box-shadow:0 0 10px #14b8a6;width:5px;height:5px;top:-2.5px}"
+        + ".ko-core{position:relative;z-index:2;width:72px;height:72px;border-radius:50%;display:flex;align-items:center;justify-content:center;padding:12px;background:radial-gradient(circle at 30% 30%,rgba(30,41,59,.95),rgba(9,11,16,.98));border:1px solid rgba(255,255,255,.14);box-shadow:0 0 30px rgba(20,184,166,.22);margin-bottom:14px;transition:transform .22s ease,box-shadow .22s ease}"
+        + ".ko-hero-tile:hover .ko-core{transform:scale(1.07);box-shadow:0 0 38px rgba(245,158,11,.35)}"
+        + ".ko-emblem{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain}"
+        + ".ko-brand{position:relative;z-index:2;font-size:1.12rem;font-weight:700;letter-spacing:-.01em;color:#f8fafc}"
+        + ".ko-tier-tag{position:relative;z-index:2;margin-top:5px;font-size:.6rem;font-weight:800;letter-spacing:.16em;color:#fbbf24}"
+        + ".ko-open-tile{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:210px;padding:24px 18px;border-radius:16px;background:radial-gradient(220px circle at var(--mx,50%) var(--my,50%),rgba(20,184,166,.13),transparent 70%),rgba(15,20,30,.45);border:1px dashed rgba(148,163,184,.28);text-decoration:none;color:#cbd5e1;transition:border-color .2s,color .2s,background .2s}"
+        + ".ko-open-tile:hover{border-color:#5eead4;color:#f8fafc;background:rgba(20,184,166,.07)}"
+        + ".ko-plus{width:46px;height:46px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:1.4rem;font-weight:300;color:#5eead4;border:1px solid rgba(94,234,212,.35);margin-bottom:12px;transition:transform .2s,box-shadow .2s}"
+        + ".ko-open-tile:hover .ko-plus{transform:rotate(90deg) scale(1.06);box-shadow:0 0 20px rgba(20,184,166,.35)}"
+        + ".ko-open-tile strong{font-size:1rem;font-weight:700;color:#f8fafc}.ko-open-sub{margin-top:4px;font-size:.72rem;letter-spacing:.08em;text-transform:uppercase;color:#94a3b8}"
+        + ".ko-gold-wrap,.ko-backers-wrap{margin-top:22px}.ko-sub-lbl{font-size:.63rem;font-weight:800;letter-spacing:.16em;color:#64748b;margin-bottom:10px}"
+        + ".ko-gold-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;max-width:680px;margin:0 auto}"
+        + ".ko-gold-tile{display:flex;align-items:center;justify-content:center;gap:10px;padding:12px 14px;border-radius:11px;background:rgba(17,22,33,.75);border:1px solid rgba(148,163,184,.14);color:#e2e8f0;text-decoration:none;font-size:.88rem;font-weight:600;transition:border-color .16s,transform .16s}.ko-gold-tile:hover{border-color:#5eead4;transform:translateY(-1px)}"
+        + ".ko-gold-logo{max-height:24px;max-width:90px;object-fit:contain}"
+        + ".ko-mono{font-weight:800;font-size:1.1rem;color:#5eead4}.ko-mono-sm{font-weight:800;font-size:.8rem;color:#5eead4}"
+        + ".ko-marquee{overflow:hidden;-webkit-mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent);mask-image:linear-gradient(90deg,transparent,#000 10%,#000 90%,transparent)}"
+        + ".ko-marquee-track{display:flex;width:max-content;gap:12px;animation:ko-marquee 24s linear infinite}.ko-marquee:hover .ko-marquee-track{animation-play-state:paused}"
+        + ".ko-backer{display:inline-flex;align-items:center;gap:7px;padding:5px 12px;border-radius:999px;background:rgba(17,22,33,.85);border:1px solid rgba(148,163,184,.16);color:#e2e8f0;text-decoration:none;font-size:.8rem;font-weight:600;white-space:nowrap}.ko-backer:hover{border-color:#fbbf24}"
+        + ".ko-av,.ko-av-t{width:20px;height:20px;border-radius:50%;object-fit:cover;display:inline-flex;align-items:center;justify-content:center;font-size:.64rem;font-weight:800;background:rgba(245,158,11,.18);color:#fbbf24}"
+        + ".ko-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin-top:24px;padding-top:18px;border-top:1px solid rgba(148,163,184,.14)}"
+        + ".ko-act{display:inline-flex;align-items:center;gap:6px;padding:7px 15px;border-radius:999px;font-size:.8rem;font-weight:600;text-decoration:none;transition:transform .15s,border-color .15s,background .15s}"
+        + ".ko-act:hover{transform:translateY(-1px)}"
+        + ".ko-act-warm{background:rgba(245,158,11,.14);color:#fde68a!important;border:1px solid rgba(245,158,11,.42)}.ko-act-warm:hover{background:rgba(245,158,11,.24)}"
+        + ".ko-act-ghost{background:rgba(255,255,255,.04);color:#cbd5e1!important;border:1px solid rgba(148,163,184,.22)}.ko-act-ghost:hover{border-color:#5eead4;color:#f8fafc!important}"
+        + ".ko-rail{margin-top:20px;padding-top:14px;border-top:1px solid var(--border)}"
+        + ".ko-rail-lbl{font-size:.64rem;font-weight:800;letter-spacing:.14em;color:var(--muted);margin-bottom:8px}"
+        + ".ko-rail-tile{display:none;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:14px 10px;border-radius:12px;background:#0a0d14;border:1px solid #1e293b;text-decoration:none;color:#f8fafc;transition:border-color .18s,transform .18s,box-shadow .18s}"
+        + ".ko-rail-tile.active{display:flex}"
+        + ".ko-rail-tile:hover{border-color:rgba(245,158,11,.55);transform:translateY(-1px);box-shadow:0 8px 22px rgba(0,0,0,.28)}"
+        + ".ko-rail-orb{width:44px;height:44px;border-radius:50%;padding:7px;background:rgba(30,41,59,.75);border:1px solid rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center}"
+        + ".ko-rail-logo{max-width:100%;max-height:100%;object-fit:contain}"
+        + ".ko-rail-tile strong{font-size:.86rem;font-weight:700;color:#f8fafc}"
+        + ".ko-rail-tier{font-size:.58rem;font-weight:800;letter-spacing:.13em;color:#fbbf24}"
+        + ".ko-rail-dots{display:flex;justify-content:center;gap:5px;margin-top:7px}.ko-rail-dot{width:14px;height:3px;border-radius:3px;border:none;background:var(--border);cursor:pointer;padding:0}.ko-rail-dot.active{background:var(--accent);width:22px}"
+        + ".ko-rail-join{display:block;margin-top:8px;text-align:center;font-size:.73rem;font-weight:600;color:var(--muted)!important;text-decoration:none;padding:5px 8px;border-radius:8px;border:1px solid var(--border);transition:color .15s,border-color .15s}.ko-rail-join:hover{color:var(--accent)!important;border-color:var(--accent)}"
+        + ".ko-mob{display:none;margin-top:26px;padding:12px 14px;border-radius:12px;background:#0a0d14;color:#f8fafc;border:1px solid #1e293b;align-items:center;justify-content:space-between;gap:10px}"
+        + ".ko-mob-brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:#f8fafc;min-width:0}.ko-mob-brand small{display:block;font-size:.58rem;letter-spacing:.12em;color:#5eead4;font-weight:800}.ko-mob-brand strong{font-size:.88rem}"
+        + ".ko-mob-logo{width:30px;height:30px;object-fit:contain;flex-shrink:0}"
+        + ".ko-mob-btn{padding:6px 12px;border-radius:999px;background:rgba(245,158,11,.16);color:#fde68a!important;border:1px solid rgba(245,158,11,.42);font-size:.75rem;font-weight:700;text-decoration:none;white-space:nowrap}"
+        + "@media(max-width:1120px){.ko-mob{display:flex}}"
+        + "@media(prefers-reduced-motion:reduce){.ko-ring,.ko-marquee-track{animation:none!important}}"
     )

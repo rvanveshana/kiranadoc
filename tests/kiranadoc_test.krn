@@ -129,9 +129,9 @@ def _t_sponsors_showcase_remote_local_and_opt_in():
     beacon = render_sponsors_beacon_html(cfg, "../../")
     assert_true(beacon.find("../../assets/sponsors/rvanveshana.svg") >= 0)
     assert_true(beacon.find("https://cloud.example/logo.png") >= 0)
-    assert_true(beacon.find("kp-b-dots") >= 0)
-    injected = inject_home_stage("<h1>Title</h1><p>Body</p>", "<section class=\"kp-stage\"></section>")
-    assert_true(injected.find("</h1>\n<section class=\"kp-stage\">") >= 0)
+    assert_true(beacon.find("ko-rail-dots") >= 0)
+    injected = inject_home_stage("<h1>Title</h1><p>Body</p>", "<section class=\"ko-gallery\"></section>")
+    assert_true(injected.find("</p>\n<section class=\"ko-gallery\">") >= 0)
 
 def main():
     s = TestSuite("kiranadoc")
