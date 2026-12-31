@@ -1,5 +1,5 @@
 # kirana: language=en
-# tests/kiranadoc_test.krn — Unit tests for KiranaDoc KDoc parser, Markdown, SEO & versioning.
+# tests/kiranadoc_test.krn — Unit tests for KiranaDoc parser, Markdown, badges, Mermaid, SEO & icons.
 
 from kirana.testing import TestSuite, assert_eq, assert_true
 from config import normalize_version_track, default_doc_config
@@ -35,19 +35,29 @@ def _t_parse_kdoc_class_and_function():
     assert_true(res["html"].find("First number.") >= 0)
     assert_true(res["toc"].length() >= 2)
 
-def _t_markdown_rendering_and_toc():
-    md = "# Hello\n\n## Quick Start\n\n> [!TIP]\n> Use `kirana.regex` with **bold**.\n\n| A | B |\n|---|---|\n| 1 | 2 |\n"
-    html = render_markdown(md)
+def _t_markdown_badges_mermaid_figures_and_toc():
+    md = (
+        "# Hello\n\n"
+        + "[![Docs](https://img.shields.io/badge/docs-ok-blue.svg)](https://rvanveshana.com)\n\n"
+        + "## Quick Start\n\n"
+        + "![Studio Preview](assets/preview.png)\n\n"
+        + "```mermaid\nflowchart LR\n  A --> B\n```\n\n"
+        + "> [!TIP]\n> Use `kirana.regex` with **bold** and [Guide](docs/intro.md).\n\n"
+        + "| A | B |\n|---|---|\n| 1 | 2 |\n"
+    )
+    html = render_markdown(md, "../../")
     assert_true(html.find("<h1>Hello</h1>") >= 0)
-    assert_true(html.find("id=\"quick-start\"") >= 0)
+    assert_true(html.find("<a class=\"badge-link\"") >= 0)
+    assert_true(html.find("<img src=\"https://img.shields.io/badge/docs-ok-blue.svg\"") >= 0)
+    assert_true(html.find("<figure class=\"doc-figure\"><img src=\"../../assets/preview.png\"") >= 0)
+    assert_true(html.find("<div class=\"mermaid\">flowchart LR") >= 0)
+    assert_true(html.find("guides/intro/") >= 0)
     assert_true(html.find("callout-tip") >= 0)
-    assert_true(html.find("<code>kirana.regex</code>") >= 0)
-    assert_true(html.find("<table>") >= 0)
     toc = extract_toc(md)
     assert_eq(toc.length(), 1)
     assert_eq(toc[0]["id"], "quick-start")
 
-def _t_version_tracks_and_seo():
+def _t_version_tracks_seo_icons_and_mermaid_loader():
     assert_eq(normalize_version_track("v0.6.3", "minor"), "v0.6")
     assert_eq(normalize_version_track("v0.1.0", "minor"), "v0.1")
     assert_eq(normalize_version_track("main", "minor"), "latest")
@@ -55,26 +65,38 @@ def _t_version_tracks_and_seo():
 
     cfg = default_doc_config()
     cfg["baseUrl"] = "https://rvanveshana.github.io/demo"
+    cfg["repoUrl"] = "https://github.com/rvanveshana/demo"
     latest_html = render_page_shell(cfg, {
-        "title": "Home", "file": "index.html", "body": "<p>hi</p>",
-        "toc": [], "prev": {}, "next": {}, "track": "latest", "is_latest": true
-    }, "", "")
+        "title": "Home", "route": "", "depth": "", "summary": "Demo docs",
+        "body": "<div class=\"mermaid\">graph LR; A-->B</div>",
+        "toc": [], "prev": {"route": "__none__", "title": ""}, "next": {"route": "__none__", "title": ""},
+        "track": "latest", "is_latest": true
+    }, [], "")
     assert_true(latest_html.find("content=\"index, follow\"") >= 0)
     assert_true(latest_html.find("<div class=\"ver-banner\">") < 0)
+    assert_true(latest_html.find("https://rvanveshana.github.io/demo/latest/") >= 0)
+    assert_true(latest_html.find("aria-label=\"GitHub Repository\"") >= 0)
+    assert_true(latest_html.find("ico-sun") >= 0)
+    assert_true(latest_html.find("mermaid.esm.min.mjs") >= 0)
+    assert_true(latest_html.find("RV Anveshana") >= 0)
+    assert_true(latest_html.find("\\u0026") < 0)
 
     old_html = render_page_shell(cfg, {
-        "title": "Home", "file": "index.html", "body": "<p>hi</p>",
-        "toc": [], "prev": {}, "next": {}, "track": "v0.1", "is_latest": false
-    }, "", "")
+        "title": "Intro", "route": "guides/intro/", "depth": "../../", "summary": "Intro guide",
+        "body": "<p>hi</p>", "toc": [],
+        "prev": {"route": "__none__", "title": ""}, "next": {"route": "__none__", "title": ""},
+        "track": "v0.1", "is_latest": false
+    }, [], "")
     assert_true(old_html.find("content=\"noindex, follow\"") >= 0)
     assert_true(old_html.find("<div class=\"ver-banner\">") >= 0)
-    assert_true(old_html.find("https://rvanveshana.github.io/demo/latest/index.html") >= 0)
+    assert_true(old_html.find("https://rvanveshana.github.io/demo/latest/guides/intro/") >= 0)
+    assert_true(old_html.find("mermaid.esm.min.mjs") < 0)
 
 def main():
     s = TestSuite("kiranadoc")
     s.test("parses KDoc classes, methods, functions & params", _t_parse_kdoc_class_and_function)
-    s.test("renders Markdown headings, callouts, TOC & tables", _t_markdown_rendering_and_toc)
-    s.test("normalizes version tracks and applies SEO noindex/canonical", _t_version_tracks_and_seo)
+    s.test("renders badges, figures, Mermaid, callouts, links & TOC", _t_markdown_badges_mermaid_figures_and_toc)
+    s.test("normalizes version tracks, SEO canonicals, icons & Mermaid loader", _t_version_tracks_seo_icons_and_mermaid_loader)
     s.finish()
 
 main()

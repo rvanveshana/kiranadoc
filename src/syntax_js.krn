@@ -1,0 +1,54 @@
+# kirana: language=en
+## kiranadoc.syntax_js — Client-Side Kirana-First Syntax Highlighter, Mermaid Loader & Search UI.
+
+## Builds the compact inline JavaScript powering syntax highlighting, search modal, mobile drawer,
+## theme switching, live version dropdown, and lazy Mermaid v11 rendering.
+## @param depth_prefix: Relative path prefix to the current version track root (`""` or `"../../"`).
+## @param track: Current version track label (e.g. `"latest"` or `"v0.1"`).
+## @param has_mermaid: Whether the page contains at least one `.mermaid` diagram block.
+## @returns Inline `<script>` HTML block string.
+def render_client_scripts(depth_prefix: str, track: str, has_mermaid: bool) -> str:
+    js = (
+        "const DP='" + depth_prefix + "';"
+        + "let IDX=[];fetch(DP+'search_index.json').then(r=>r.json()).then(d=>IDX=d).catch(()=>{});"
+        + "fetch(DP+'../versions.json').then(r=>r.json()).then(d=>{if(!d||!d.versions)return;const s=document.querySelector('select.ver');if(!s)return;"
+        + "const cur='" + track + "';s.innerHTML=d.versions.map(v=>'<option value=\"'+DP+'../'+v+'/'+'\"'+(v===cur?' selected':'')+'>'+v+'</option>').join('');}).catch(()=>{});"
+        + "function openSearch(){const m=document.getElementById('search-modal');if(!m)return;m.classList.add('open');const inp=document.getElementById('qm');if(inp){inp.focus();inp.select();}}"
+        + "function closeSearch(){const m=document.getElementById('search-modal');if(m)m.classList.remove('open');}"
+        + "function runSearch(v){const box=document.getElementById('search-hits');if(!box)return;const q=v.trim().toLowerCase();"
+        + "if(!q){box.innerHTML='<div class=\"s-empty\">Type to search guides, classes, methods, and functions...</div>';return;}"
+        + "const hits=IDX.filter(x=>(x.title+' '+x.kind+' '+x.summary).toLowerCase().includes(q)).slice(0,15);"
+        + "box.innerHTML=hits.length?hits.map(h=>'<a href=\"'+DP+h.url+'\" onclick=\"closeSearch()\"><strong>'+h.title+'</strong><span class=\"s-kind\">'+h.kind+'</span><small>'+(h.summary||'')+'</small></a>').join(''):'<div class=\"s-empty\">No matching results.</div>';}"
+        + "document.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();openSearch();}else if(e.key==='Escape'){closeSearch();}});"
+        + "function copyCode(b){const t=b.nextElementSibling.innerText;navigator.clipboard&&navigator.clipboard.writeText(t);b.innerText='Copied';setTimeout(()=>b.innerText='Copy',1200);}"
+        + "function syncThemeIcons(){const l=document.body.classList.contains('light');const sun=document.getElementById('ico-sun');const moon=document.getElementById('ico-moon');if(sun&&moon){sun.style.display=l?'none':'block';moon.style.display=l?'block':'none';}}"
+        + "function toggleTheme(){document.body.classList.toggle('light');localStorage.setItem('kd_thm',document.body.classList.contains('light')?'light':'dark');syncThemeIcons();}"
+        + "function toggleMenu(){const s=document.querySelector('aside.sidebar');const ov=document.getElementById('nav-overlay');if(s)s.classList.toggle('open');if(ov)ov.classList.toggle('open');}"
+        + "if(localStorage.getItem('kd_thm')==='light')document.body.classList.add('light');syncThemeIcons();"
+        + "(function(){const KW=/\\b(def|class|from|import|as|return|if|elif|else|for|in|while|try|except|finally|with|async|await|match|case|raise|pass|break|continue|and|or|not|true|false|none|const|var|fn|pub|struct|enum|export|let|function|SELECT|FROM|WHERE|CREATE|TABLE|INSERT|INTO|VALUES|ORDER|BY|LIMIT|INDEX|ON)\\b/g;"
+        + "const TY=/\\b(int|float|str|bool|list|dict|set|tuple|void|any|f32|f64|u8|u32|i32|i64|Signal|App|Element|Model|QuerySet|OnnxSession|ModelHub|VectorIndex|PhashIndex|ImageContext|TestSuite)\\b/g;"
+        + "function hiLine(line,lang){const esc=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');"
+        + "let out='',i=0,n=line.length;"
+        + "while(i<n){const c=line[i];"
+        + "if((lang!=='css'&&lang!=='json'&&c==='#')||(c==='/'&&line[i+1]==='/')){out+='<span class=\"tok-com\">'+esc(line.slice(i))+'</span>';break;}"
+        + "if(c==='\"'||c===\"'\"){let j=i+1;while(j<n&&(line[j]!==c||line[j-1]==='\\\\'))j++;j=Math.min(n,j+1);out+='<span class=\"tok-str\">'+esc(line.slice(i,j))+'</span>';i=j;continue;}"
+        + "if(c==='@'&&/[A-Za-z_]/.test(line[i+1]||'')){let j=i+1;while(j<n&&/[A-Za-z0-9_.]/.test(line[j]))j++;out+='<span class=\"tok-dec\">'+esc(line.slice(i,j))+'</span>';i=j;continue;}"
+        + "if(/[0-9]/.test(c)&&(i===0||!/[A-Za-z0-9_]/.test(line[i-1]))){let j=i+1;while(j<n&&/[0-9a-fA-Fx._]/.test(line[j]))j++;out+='<span class=\"tok-num\">'+esc(line.slice(i,j))+'</span>';i=j;continue;}"
+        + "if(/[A-Za-z_]/.test(c)){let j=i+1;while(j<n&&/[A-Za-z0-9_]/.test(line[j]))j++;const w=line.slice(i,j);"
+        + "if(KW.test(w)){KW.lastIndex=0;out+='<span class=\"tok-kw\">'+w+'</span>';}else if(TY.test(w)){TY.lastIndex=0;out+='<span class=\"tok-ty\">'+w+'</span>';}"
+        + "else if(line[j]==='('){out+='<span class=\"tok-fn\">'+w+'</span>';}else{out+=esc(w);}i=j;continue;}"
+        + "out+=esc(c);i++;}return out;}"
+        + "document.querySelectorAll('pre code').forEach(el=>{const m=(el.className||'').match(/language-([a-z0-9_-]+)/i);const lang=m?m[1].toLowerCase():'kirana';"
+        + "if(lang==='text'||lang==='plain')return;const raw=el.textContent||'';el.innerHTML=raw.split('\\n').map(l=>hiLine(l,lang)).join('\\n');});})();"
+    )
+    script_tag = "<script>" + js + "</script>"
+    if has_mermaid:
+        mermaid_js = (
+            "<script type=\"module\">"
+            + "import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs';"
+            + "const isLight=document.body.classList.contains('light');"
+            + "mermaid.initialize({startOnLoad:true,theme:isLight?'default':'dark',securityLevel:'loose',fontFamily:'system-ui,sans-serif'});"
+            + "</script>"
+        )
+        script_tag = script_tag + mermaid_js
+    return script_tag

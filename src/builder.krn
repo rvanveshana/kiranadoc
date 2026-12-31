@@ -1,11 +1,11 @@
 # kirana: language=en
-## kiranadoc.builder — Static Site Builder with Incremental Multi-Version Preservation & SEO.
+## kiranadoc.builder — Trailing-Slash Static Site Builder with Asset Copy, Incremental Versions & SEO.
 
 from kirana.path import exists, is_dir, mkdir, list_dir, path_join, stem, read_text, write_text
 from kirana.json import encode as json_encode, decode as json_decode
 from config import normalize_version_track
 from kdoc_parser import parse_kdoc_module
-from markdown import esc_html, render_markdown, extract_toc
+from markdown import esc_html, render_markdown, extract_toc, extract_summary, heading_slug
 from html_theme import render_api_module_html, render_page_shell
 
 def _ew(s: str, suf: str) -> bool:
@@ -32,7 +32,7 @@ def _walk_ext(root: str, ext: str, rel_prefix: str, out: list):
     except:
         return none
     for name in entries:
-        if name == ".git" or name == "dist" or name == ".kirana" or name == "zig-out":
+        if name == ".git" or name == "dist" or name == ".kirana" or name == "zig-out" or name == "assets":
             continue
         full = path_join(root, name)
         rel = name if rel_prefix == "" else (rel_prefix + "/" + name)
@@ -41,8 +41,37 @@ def _walk_ext(root: str, ext: str, rel_prefix: str, out: list):
         elif _ew(name, ext):
             out.append({"full": full, "rel": rel, "name": name})
 
-def _slug(s: str) -> str:
-    return s.replace("/", "_").replace("\\", "_").replace(".", "_").replace(" ", "_").lower()
+def _copy_dir_assets(src_dir: str, dst_dir: str):
+    if src_dir == "" or not exists(src_dir) or not is_dir(src_dir):
+        return none
+    _ensure_dir(dst_dir)
+    entries = []
+    try:
+        entries = list_dir(src_dir)
+    except:
+        return none
+    for name in entries:
+        s_full = path_join(src_dir, name)
+        d_full = path_join(dst_dir, name)
+        if is_dir(s_full):
+            _copy_dir_assets(s_full, d_full)
+        else:
+            try:
+                write_text(d_full, read_text(s_full))
+            except:
+                pass
+
+def _pretty_title(raw: str) -> str:
+    words = raw.replace("-", " ").replace("_", " ").split(" ")
+    out = []
+    for w in words:
+        if w == "":
+            continue
+        if w == "api" or w == "cli" or w == "orm" or w == "raw" or w == "exif" or w == "seo" or w == "css" or w == "ui" or w == "onnx":
+            out.append(w.upper())
+        else:
+            out.append(w[0 : 1].upper() + w[1 : w.length()])
+    return " ".join(out)
 
 def _list_has(xs: list, val: str) -> bool:
     for x in xs:
@@ -57,7 +86,6 @@ def _merge_versions(out_root: str, current_track: str, update_latest: bool) -> l
     if current_track != "latest" and not _list_has(vers, current_track):
         vers.append(current_track)
 
-    # Preserve existing versions from previously deployed gh-pages site/versions.json
     vj_path = path_join(out_root, "versions.json")
     if exists(vj_path):
         try:
@@ -74,7 +102,6 @@ def _merge_versions(out_root: str, current_track: str, update_latest: bool) -> l
         except:
             pass
 
-    # Also detect any existing v* version directories on disk
     if exists(out_root) and is_dir(out_root):
         try:
             for d in list_dir(out_root):
@@ -85,18 +112,70 @@ def _merge_versions(out_root: str, current_track: str, update_latest: bool) -> l
             pass
     return vers
 
-def _write_track(cfg: dict, tdir: str, track_name: str, is_latest: bool, sidebar_html: str, pages: list, idx_json: str, extra_css: str):
+def _collect_guides(docs_dir: str, site_desc: str) -> list:
+    md_files = []
+    _walk_ext(docs_dir, ".md", "", md_files)
+    guides = []
+    for mf in md_files:
+        rel_no_ext = mf["rel"][0 : mf["rel"].length() - 3]
+        slug = heading_slug(rel_no_ext)
+        route = "guides/" + slug + "/"
+        md_txt = read_text(mf["full"])
+        guides.append({
+            "title": _pretty_title(stem(mf["name"])),
+            "route": route,
+            "depth": "../../",
+            "summary": extract_summary(md_txt, site_desc),
+            "body": render_markdown(md_txt, "../../"),
+            "toc": extract_toc(md_txt)
+        })
+    return guides
+
+def _collect_api_mods(sources: list) -> list:
+    api_mods = []
+    for src_root in sources:
+        kfiles = []
+        _walk_ext(str(src_root), ".krn", "", kfiles)
+        for kf in kfiles:
+            mod_name = kf["rel"][0 : kf["rel"].length() - 4].replace("/", ".").replace("\\", ".")
+            parsed = parse_kdoc_module(mod_name, read_text(kf["full"]))
+            if parsed["classes"].length() > 0 or parsed["functions"].length() > 0 or parsed["doc"]["summary"] != "":
+                rendered = render_api_module_html(parsed)
+                route = "api/" + heading_slug(mod_name) + "/"
+                mod_sum = parsed["doc"]["summary"] if parsed["doc"]["summary"] != "" else ("API reference for " + mod_name)
+                api_mods.append({
+                    "module": mod_name,
+                    "title": mod_name,
+                    "route": route,
+                    "depth": "../../",
+                    "summary": mod_sum,
+                    "body": rendered["html"],
+                    "toc": rendered["toc"],
+                    "classes": parsed["classes"],
+                    "functions": parsed["functions"]
+                })
+    return api_mods
+
+def _write_track(cfg: dict, tdir: str, track_ctx: dict, extra_css: str):
+    track_name = str(track_ctx["name"])
+    is_latest = track_ctx["is_latest"]
+    nav_groups = track_ctx["nav"]
+    pages = track_ctx["pages"]
+    idx_json = str(track_ctx["idx_json"])
     _ensure_dir(tdir)
+    _copy_dir_assets(str(cfg["assetsDir"]), path_join(tdir, "assets"))
     write_text(path_join(tdir, "search_index.json"), idx_json)
     n = pages.length()
     i = 0
     while i < n:
         p = pages[i]
-        prev_p = pages[i - 1] if i > 0 else {}
-        next_p = pages[i + 1] if i + 1 < n else {}
+        prev_p = pages[i - 1] if i > 0 else {"route": "__none__", "title": ""}
+        next_p = pages[i + 1] if i + 1 < n else {"route": "__none__", "title": ""}
         page_ctx = {
             "title": p["title"],
-            "file": p["file"],
+            "route": p["route"],
+            "depth": p["depth"],
+            "summary": p["summary"],
             "body": p["body"],
             "toc": p["toc"],
             "prev": prev_p,
@@ -104,18 +183,52 @@ def _write_track(cfg: dict, tdir: str, track_name: str, is_latest: bool, sidebar
             "track": track_name,
             "is_latest": is_latest
         }
-        html = render_page_shell(cfg, page_ctx, sidebar_html, extra_css)
-        write_text(path_join(tdir, p["file"]), html)
+        html = render_page_shell(cfg, page_ctx, nav_groups, extra_css)
+        route = str(p["route"])
+        if route == "":
+            write_text(path_join(tdir, "index.html"), html)
+        else:
+            sub = path_join(tdir, route)
+            _ensure_dir(sub)
+            write_text(path_join(sub, "index.html"), html)
         i = i + 1
 
-## Builds a versioned static HTML site from Markdown guides and `##` KDoc sources while preserving older tracks.
+def _write_seo_root(cfg: dict, out_root: str, track: str, pages: list, all_versions: list):
+    base = str(cfg["baseUrl"])
+    while base.length() > 0 and base[base.length() - 1 : base.length()] == "/":
+        base = base[0 : base.length() - 1]
+    canon_root = (base + "/latest/") if base != "" else "latest/"
+    site_name = esc_html(str(cfg["name"]))
+    redir = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0; url=latest/\"><link rel=\"canonical\" href=\"" + esc_html(canon_root) + "\"><title>" + site_name + "</title></head><body><a href=\"latest/\">Continue to latest documentation</a></body></html>"
+    not_found = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Page Not Found &mdash; " + site_name + "</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:#0a0c10;color:#e6edf3;text-align:center;padding:24px}a{color:#14b8a6;font-weight:600}</style></head><body><div><h1>404 &mdash; Page Not Found</h1><p>This documentation route moved or does not exist.</p><p><a href=\"" + esc_html(canon_root) + "\">Return to Latest Documentation &rarr;</a></p></div></body></html>"
+
+    write_text(path_join(out_root, "index.html"), redir)
+    write_text(path_join(out_root, "404.html"), not_found)
+    write_text(path_join(out_root, ".nojekyll"), "")
+    write_text(path_join(out_root, "versions.json"), json_encode({"latest": "latest", "current": track, "versions": all_versions}))
+
+    robots = "User-agent: *\nAllow: /latest/\nDisallow: /v*/\n"
+    if base != "":
+        robots = robots + "Sitemap: " + base + "/sitemap.xml\n"
+    write_text(path_join(out_root, "robots.txt"), robots)
+
+    sm = ["<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"]
+    for p in pages:
+        r = str(p["route"])
+        loc = (base + "/latest/" + r) if base != "" else ("latest/" + r)
+        prio = "1.0" if r == "" else "0.8"
+        sm.append("<url><loc>" + esc_html(loc) + "</loc><priority>" + prio + "</priority></url>")
+    sm.append("</urlset>")
+    write_text(path_join(out_root, "sitemap.xml"), "\n".join(sm))
+
+## Builds a trailing-slash versioned static HTML site from Markdown guides, assets, and `##` KDoc sources.
 ## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
 ## @returns Build summary dictionary with counts of guides, API modules, search entries, and output path.
 def build_docs_site(cfg: dict) -> dict:
     out_root = str(cfg["outDir"])
-    gran = str(cfg["versionGranularity"])
-    track = normalize_version_track(str(cfg["version"]), gran)
+    track = normalize_version_track(str(cfg["version"]), str(cfg["versionGranularity"]))
     update_latest = cfg["updateLatest"]
+    site_desc = str(cfg["description"])
     _ensure_dir(out_root)
 
     all_versions = _merge_versions(out_root, track, update_latest)
@@ -125,90 +238,50 @@ def build_docs_site(cfg: dict) -> dict:
     if str(cfg["customCssPath"]) != "" and exists(str(cfg["customCssPath"])):
         extra_css = read_text(str(cfg["customCssPath"]))
 
-    # 1. Collect Markdown guides
-    md_files = []
-    _walk_ext(str(cfg["docsDir"]), ".md", "", md_files)
-    guides = []
-    for mf in md_files:
-        slug = "guide_" + _slug(stem(mf["rel"])) + ".html"
-        md_txt = read_text(mf["full"])
-        guides.append({
-            "title": stem(mf["name"]).replace("-", " ").replace("_", " "),
-            "file": slug,
-            "body": render_markdown(md_txt),
-            "toc": extract_toc(md_txt)
-        })
+    guides = _collect_guides(str(cfg["docsDir"]), site_desc)
+    api_mods = _collect_api_mods(cfg["sources"])
 
-    # 2. Collect Kirana API modules with ## KDoc
-    api_mods = []
-    for src_root in cfg["sources"]:
-        kfiles = []
-        _walk_ext(str(src_root), ".krn", "", kfiles)
-        for kf in kfiles:
-            mod_name = kf["rel"][0 : kf["rel"].length() - 4].replace("/", ".").replace("\\", ".")
-            parsed = parse_kdoc_module(mod_name, read_text(kf["full"]))
-            if parsed["classes"].length() > 0 or parsed["functions"].length() > 0 or parsed["doc"]["summary"] != "":
-                rendered = render_api_module_html(parsed)
-                parsed["file"] = "api_" + _slug(mod_name) + ".html"
-                parsed["body"] = rendered["html"]
-                parsed["toc"] = rendered["toc"]
-                api_mods.append(parsed)
-
-    # 3. Build shared sidebar, flat page list (for Prev/Next), and live search index
-    home_md = read_text("README.md") if exists("README.md") else ("# " + str(cfg["name"]) + "\n\n" + str(cfg["description"]))
-    pages = [{"title": "Overview", "file": "index.html", "body": render_markdown(home_md), "toc": extract_toc(home_md)}]
-    sb = ["<h3>Overview</h3><a href=\"index.html\">Home</a>"]
-    search_idx = [{"title": str(cfg["name"]) + " Overview", "kind": "home", "url": "index.html", "summary": str(cfg["description"])}]
+    home_md = read_text("README.md") if exists("README.md") else ("# " + str(cfg["name"]) + "\n\n" + site_desc)
+    home_page = {
+        "title": "Overview",
+        "route": "",
+        "depth": "",
+        "summary": extract_summary(home_md, site_desc),
+        "body": render_markdown(home_md, ""),
+        "toc": extract_toc(home_md)
+    }
+    pages = [home_page]
+    nav_groups = [{"label": "Overview", "items": [{"title": "Home", "route": ""}]}]
+    search_idx = [{"title": str(cfg["name"]) + " Overview", "kind": "home", "url": "", "summary": site_desc}]
 
     if guides.length() > 0:
-        sb.append("<h3>User Guides</h3>")
+        g_items = []
         for g in guides:
-            sb.append("<a href=\"" + g["file"] + "\">" + esc_html(g["title"]) + "</a>")
+            g_items.append({"title": g["title"], "route": g["route"]})
             pages.append(g)
-            search_idx.append({"title": g["title"], "kind": "guide", "url": g["file"], "summary": g["title"]})
+            search_idx.append({"title": g["title"], "kind": "guide", "url": g["route"], "summary": g["summary"]})
+        nav_groups.append({"label": "Documentation Guides", "items": g_items})
 
     if api_mods.length() > 0:
-        sb.append("<h3>API Reference</h3>")
+        a_items = []
         for m in api_mods:
-            sb.append("<a href=\"" + m["file"] + "\">" + esc_html(m["module"]) + "</a>")
-            pages.append({"title": m["module"], "file": m["file"], "body": m["body"], "toc": m["toc"]})
-            search_idx.append({"title": m["module"], "kind": "module", "url": m["file"], "summary": m["doc"]["summary"]})
+            a_items.append({"title": m["module"], "route": m["route"]})
+            pages.append(m)
+            search_idx.append({"title": m["module"], "kind": "module", "url": m["route"], "summary": m["summary"]})
             for cls in m["classes"]:
-                search_idx.append({"title": m["module"] + "." + cls["name"], "kind": "class", "url": m["file"] + "#class-" + cls["name"], "summary": cls["doc"]["summary"]})
+                search_idx.append({"title": m["module"] + "." + cls["name"], "kind": "class", "url": m["route"] + "#class-" + cls["name"], "summary": cls["doc"]["summary"]})
             for fn in m["functions"]:
-                search_idx.append({"title": m["module"] + "." + fn["name"] + "()", "kind": "function", "url": m["file"] + "#fn-" + fn["name"], "summary": fn["doc"]["summary"]})
+                search_idx.append({"title": m["module"] + "." + fn["name"] + "()", "kind": "function", "url": m["route"] + "#fn-" + fn["name"], "summary": fn["doc"]["summary"]})
+        nav_groups.append({"label": "API Reference", "items": a_items})
 
-    sidebar_html = "\n".join(sb)
     idx_json = json_encode(search_idx)
-
-    # 4. Write target track (archived tracks get noindex + canonical -> latest; latest gets index,follow)
     ver_dir = path_join(out_root, track)
     if track == "latest":
-        _write_track(cfg, ver_dir, "latest", true, sidebar_html, pages, idx_json, extra_css)
+        _write_track(cfg, ver_dir, {"name": "latest", "is_latest": true, "nav": nav_groups, "pages": pages, "idx_json": idx_json}, extra_css)
     else:
-        _write_track(cfg, ver_dir, track, false, sidebar_html, pages, idx_json, extra_css)
+        _write_track(cfg, ver_dir, {"name": track, "is_latest": false, "nav": nav_groups, "pages": pages, "idx_json": idx_json}, extra_css)
         if update_latest:
-            _write_track(cfg, path_join(out_root, "latest"), "latest", true, sidebar_html, pages, idx_json, extra_css)
+            _write_track(cfg, path_join(out_root, "latest"), {"name": "latest", "is_latest": true, "nav": nav_groups, "pages": pages, "idx_json": idx_json}, extra_css)
 
-    # 5. Root redirect + merged versions.json + SEO robots.txt (latest-only crawl) + sitemap.xml + .nojekyll
-    redir = "<!doctype html><html><head><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0; url=latest/index.html\"><link rel=\"canonical\" href=\"latest/index.html\"><title>" + esc_html(str(cfg["name"])) + "</title></head><body><a href=\"latest/index.html\">Go to latest documentation</a></body></html>"
-    write_text(path_join(out_root, "index.html"), redir)
-    write_text(path_join(out_root, ".nojekyll"), "")
-    write_text(path_join(out_root, "versions.json"), json_encode({"latest": "latest", "current": track, "versions": all_versions}))
-
-    base = str(cfg["baseUrl"])
-    while base.length() > 0 and base[base.length() - 1 : base.length()] == "/":
-        base = base[0 : base.length() - 1]
-    robots = "User-agent: *\nAllow: /latest/\nDisallow: /v*/\n"
-    if base != "":
-        robots = robots + "Sitemap: " + base + "/sitemap.xml\n"
-    write_text(path_join(out_root, "robots.txt"), robots)
-
-    sm = ["<?xml version=\"1.0\" encoding=\"UTF-8\"?><urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">"]
-    for p in pages:
-        loc = (base + "/latest/" + p["file"]) if base != "" else ("latest/" + p["file"])
-        sm.append("<url><loc>" + esc_html(loc) + "</loc></url>")
-    sm.append("</urlset>")
-    write_text(path_join(out_root, "sitemap.xml"), "\n".join(sm))
-
+    _write_seo_root(cfg, out_root, track, pages, all_versions)
     return {"guides": guides.length(), "modules": api_mods.length(), "indexed": search_idx.length(), "out": ver_dir, "versions": all_versions}
