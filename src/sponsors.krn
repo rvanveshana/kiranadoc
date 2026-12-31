@@ -49,7 +49,14 @@ def _monogram(name: str) -> str:
 
 def _get_str(d: dict, key: str, fallback: str) -> str:
     if d.contains(key):
-        val = str(d[key]).strip()
+        val = (
+            str(d[key])
+            .replace("\\u0026", "&")
+            .replace("\\u003c", "<")
+            .replace("\\u003e", ">")
+            .replace("\\u0027", "'")
+            .strip()
+        )
         if val != "":
             return val
     return fallback

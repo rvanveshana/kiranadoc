@@ -108,17 +108,19 @@ def _t_sponsors_showcase_remote_local_and_opt_in():
 
     cfg["sponsors"] = {
         "enabled": true,
-        "title": "Sponsored By",
+        "title": "Sponsors \\u0026 Supporters",
         "ctaLabel": "Support via Razorpay",
         "ctaUrl": "https://razorpay.me/@ravikiranabyadarahalli",
         "corporateUrl": "https://rvanveshana.com",
         "items": [
-            {"name": "RV Anveshana", "tier": "platinum", "url": "https://rvanveshana.com", "logo": "assets/sponsors/rvanveshana.svg", "tagline": "Founding Sponsor"},
+            {"name": "RV Anveshana", "tier": "platinum", "url": "https://rvanveshana.com", "logo": "assets/sponsors/rvanveshana.svg", "tagline": "Founding Sponsor \\u0026 R\\u0026D"},
             {"name": "Cloud Co", "tier": "gold", "url": "https://cloud.example", "logo": "https://cloud.example/logo.png"},
             {"name": "Asha Rao", "tier": "backer", "url": "https://github.com/asha", "logo": ""}
         ]
     }
     wall = render_sponsors_home_html(cfg, "")
+    assert_true(wall.find("Sponsors &amp; Supporters") >= 0)
+    assert_true(wall.find("\\u0026") < 0)
     assert_true(wall.find("assets/sponsors/rvanveshana.svg") >= 0)
     assert_true(wall.find("https://cloud.example/logo.png") >= 0)
     assert_true(wall.find("Asha Rao") >= 0)
