@@ -119,11 +119,27 @@ def _resolve_img(src: str, depth_prefix: str) -> str:
     return depth_prefix + "assets/" + clean
 
 def _inline_md(raw: str, depth_prefix: str) -> str:
-    # Step 1: Linked badge images [![alt](img)](href)
     out = raw
+    tokens = []
+
+    # Step 0: Protect inline code `...` FIRST so `[![alt](img)](url)` or `docs/*.md` inside backticks is NEVER parsed!
+    re_code = compile(r"`([^`]+?)`")
+    ms = re_code.find_all(out)
+    if ms.length() > 0:
+        parts = []
+        last = 0
+        for m in ms:
+            parts.append(out[last : m.start(0)])
+            idx = tokens.length()
+            tokens.append("<code>" + esc_html(m.group(1)) + "</code>")
+            parts.append("@@KD_TOK_" + str(idx) + "@@")
+            last = m.end(0)
+        parts.append(out[last : out.length()])
+        out = "".join(parts)
+
+    # Step 1: Linked badge images [![alt](img)](href)
     re_badge = compile(r"\[!\[([^\]]*)\]\(([^)]+)\)\]\(([^)]+)\)")
     bm = re_badge.find_all(out)
-    tokens = []
     if bm.length() > 0:
         parts = []
         last = 0
@@ -159,21 +175,6 @@ def _inline_md(raw: str, depth_prefix: str) -> str:
 
     # Step 3: Escape remaining HTML safely
     out = esc_html(out)
-
-    # Step 4: Inline code `...` (protected in tokens[] so `*` inside `docs/*.md` never breaks bold/italic!)
-    re_code = compile(r"`([^`]+?)`")
-    ms = re_code.find_all(out)
-    if ms.length() > 0:
-        parts = []
-        last = 0
-        for m in ms:
-            parts.append(out[last : m.start(0)])
-            idx = tokens.length()
-            tokens.append("<code>" + m.group(1) + "</code>")
-            parts.append("@@KD_TOK_" + str(idx) + "@@")
-            last = m.end(0)
-        parts.append(out[last : out.length()])
-        out = "".join(parts)
 
     # Step 5: Links [text](url)
     re_link = compile(r"\[([^\]]+)\]\(([^)]+)\)")

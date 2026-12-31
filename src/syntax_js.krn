@@ -39,7 +39,13 @@ def render_client_scripts(depth_prefix: str, track: str, has_mermaid: bool) -> s
         + "else if(line[j]==='('){out+='<span class=\"tok-fn\">'+w+'</span>';}else{out+=esc(w);}i=j;continue;}"
         + "out+=esc(c);i++;}return out;}"
         + "document.querySelectorAll('pre code').forEach(el=>{const m=(el.className||'').match(/language-([a-z0-9_-]+)/i);const lang=m?m[1].toLowerCase():'kirana';"
-        + "if(lang==='text'||lang==='plain')return;const raw=el.textContent||'';el.innerHTML=raw.split('\\n').map(l=>hiLine(l,lang)).join('\\n');});})();"
+        + "if(lang==='text'||lang==='plain')return;const raw=el.textContent||'';el.innerHTML=raw.split('\\n').map(l=>hiLine(l,lang)).join('\\n');});"
+        + "const tocLinks=Array.from(document.querySelectorAll('nav.toc a[href^=\"#\"]'));"
+        + "if(tocLinks.length){const targets=tocLinks.map(a=>document.getElementById(a.getAttribute('href').slice(1))).filter(Boolean);"
+        + "const setActive=id=>tocLinks.forEach(a=>a.classList.toggle('active',a.getAttribute('href')==='#'+id));"
+        + "const onScroll=()=>{let cur=targets[0]?targets[0].id:'';for(const el of targets){if(el.getBoundingClientRect().top<=100)cur=el.id;}if(cur)setActive(cur);};"
+        + "window.addEventListener('scroll',onScroll,{passive:true});onScroll();}"
+        + "})();"
     )
     script_tag = "<script>" + js + "</script>"
     if has_mermaid:
