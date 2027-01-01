@@ -1,0 +1,217 @@
+# kirana: language=en
+## kiranadoc.markdown_inline — Inline GFM Renderer, Safe URL Rewriter & Unicode Heading Slugs.
+##
+## Handles inline code protection, linked badges, images, sanitized hyperlinks with `#fragment`
+## preservation on `.md` route rewrites, bold/italic emphasis, and deduplicated Unicode slugs.
+
+from kirana.regex import compile
+from utils import starts_with, ends_with, esc_html, sanitize_href, sanitize_img_src
+
+_RE_CODE = compile(r"`([^`]+?)`")
+_RE_BADGE = compile(r"\[!\[([^\]]*)\]\(([^)]+)\)\]\(([^)]+)\)")
+_RE_IMG = compile(r"!\[([^\]]*)\]\(([^)]+)\)")
+_RE_LINK = compile(r"\[([^\]]+)\]\(([^)]+)\)")
+_RE_BOLD = compile(r"\*\*([^*]+?)\*\*")
+_RE_EM = compile(r"\*([^*\s][^*]*?)\*")
+
+def _is_slug_char(cp: int) -> bool:
+    if (cp >= 97 and cp <= 122) or (cp >= 48 and cp <= 57):
+        return true
+    if cp < 128:
+        return false
+    if cp == 160 or cp == 183 or (cp >= 8192 and cp <= 8303):
+        return false
+    return true
+
+## Produces a URL-safe anchor slug preserving ASCII alphanumerics and Unicode/Kannada letters.
+## @param title: Plain heading text or file stem.
+## @returns Lowercase hyphen-separated slug (`"section"` if no slug characters remain).
+def heading_slug(title: str) -> str:
+    low = title.strip().lower()
+    out = []
+    i = 0
+    prev_dash = false
+    while i < low.length():
+        ch = low[i : i + 1]
+        if _is_slug_char(ch[0]):
+            out.append(ch)
+            prev_dash = false
+        elif not prev_dash and out.length() > 0:
+            out.append("-")
+            prev_dash = true
+        i = i + 1
+    res = "".join(out)
+    while res.length() > 0 and res[res.length() - 1 : res.length()] == "-":
+        res = res[0 : res.length() - 1]
+    return res if res != "" else "section"
+
+## Generates a deduplicated heading slug within a single document using `seen` counts.
+## @param title: Heading text to slugify.
+## @param seen: Mutable dictionary tracking previously emitted slugs in the document.
+## @returns Unique slug string (e.g., `"overview"`, `"overview-2"`, `"overview-3"`).
+def unique_slug(title: str, seen: dict) -> str:
+    base = heading_slug(title)
+    if not seen.contains(base):
+        seen[base] = 1
+        return base
+    idx = seen[base] + 1
+    cand = base + "-" + str(idx)
+    while seen.contains(cand):
+        idx = idx + 1
+        cand = base + "-" + str(idx)
+    seen[base] = idx
+    seen[cand] = 1
+    return cand
+
+## Resolves and sanitizes a Markdown hyperlink, rewriting internal `.md#frag` links to guide routes.
+## @param href: Raw hyperlink target from Markdown.
+## @param depth_prefix: Relative path prefix to the current track root (`""` or `"../../"`).
+## @returns Sanitized resolved `href` string (`"#"` for disallowed schemes).
+def resolve_href(href: str, depth_prefix: str) -> str:
+    h = sanitize_href(href)
+    if h == "" or h == "#":
+        return h
+    if starts_with(h, "http://") or starts_with(h, "https://") or starts_with(h, "#") or starts_with(h, "mailto:"):
+        return h
+
+    path_part = h
+    frag = ""
+    hash_idx = h.find("#")
+    if hash_idx >= 0:
+        path_part = h[0 : hash_idx]
+        frag = h[hash_idx : h.length()]
+
+    if ends_with(path_part.lower(), ".md"):
+        clean = path_part.replace("\\", "/")
+        while starts_with(clean, "./"):
+            clean = clean[2 : clean.length()]
+        if clean.lower() == "readme.md":
+            home = depth_prefix if depth_prefix != "" else "./"
+            return home + frag
+        if starts_with(clean, "docs/"):
+            clean = clean[5 : clean.length()]
+        stem_part = clean[0 : clean.length() - 3]
+        return depth_prefix + "guides/" + heading_slug(stem_part) + "/" + frag
+    return h
+
+## Resolves and sanitizes a Markdown image `src` path against `depth_prefix`.
+## @param src: Raw image path or URL from Markdown.
+## @param depth_prefix: Relative path prefix to the current track root.
+## @returns Sanitized resolved image URL (or `""` if blocked).
+def resolve_img(src: str, depth_prefix: str) -> str:
+    s = sanitize_img_src(src)
+    if s == "":
+        return ""
+    if starts_with(s, "http://") or starts_with(s, "https://") or starts_with(s, "data:") or starts_with(s, "/"):
+        return s
+    clean = s.replace("\\", "/")
+    while starts_with(clean, "./") or starts_with(clean, "../"):
+        if starts_with(clean, "./"):
+            clean = clean[2 : clean.length()]
+        else:
+            clean = clean[3 : clean.length()]
+    if starts_with(clean, "docs/assets/"):
+        clean = clean[5 : clean.length()]
+    if starts_with(clean, "assets/"):
+        return depth_prefix + clean
+    return depth_prefix + "assets/" + clean
+
+## Renders inline Markdown (`code`, bold, italic, links, images, badges) into safe HTML.
+## @param raw: Inline Markdown text.
+## @param depth_prefix: Relative path prefix to current track root.
+## @returns Rendered inline HTML string.
+def render_inline(raw: str, depth_prefix: str = "") -> str:
+    out = raw
+    tokens = []
+
+    ms = _RE_CODE.find_all(out)
+    if ms.length() > 0:
+        parts = []
+        last = 0
+        for m in ms:
+            parts.append(out[last : m.start(0)])
+            idx = tokens.length()
+            tokens.append("<code>" + esc_html(m.group(1)) + "</code>")
+            parts.append("@@KD_TOK_" + str(idx) + "@@")
+            last = m.end(0)
+        parts.append(out[last : out.length()])
+        out = "".join(parts)
+
+    bm = _RE_BADGE.find_all(out)
+    if bm.length() > 0:
+        parts = []
+        last = 0
+        for m in bm:
+            parts.append(out[last : m.start(0)])
+            idx = tokens.length()
+            img_u = esc_html(resolve_img(m.group(2), depth_prefix))
+            href_raw = resolve_href(m.group(3), depth_prefix)
+            href_u = esc_html(href_raw)
+            alt_t = esc_html(m.group(1))
+            ext = " target=\"_blank\" rel=\"noopener\"" if starts_with(href_raw, "http") else ""
+            tokens.append(
+                "<a class=\"badge-link\" href=\"" + href_u + "\"" + ext + ">"
+                + "<img src=\"" + img_u + "\" alt=\"" + alt_t + "\" loading=\"lazy\"></a>"
+            )
+            parts.append("@@KD_TOK_" + str(idx) + "@@")
+            last = m.end(0)
+        parts.append(out[last : out.length()])
+        out = "".join(parts)
+
+    im = _RE_IMG.find_all(out)
+    if im.length() > 0:
+        parts = []
+        last = 0
+        for m in im:
+            parts.append(out[last : m.start(0)])
+            idx = tokens.length()
+            img_u = esc_html(resolve_img(m.group(2), depth_prefix))
+            alt_t = esc_html(m.group(1))
+            tokens.append("<img class=\"doc-img\" src=\"" + img_u + "\" alt=\"" + alt_t + "\" loading=\"lazy\">")
+            parts.append("@@KD_TOK_" + str(idx) + "@@")
+            last = m.end(0)
+        parts.append(out[last : out.length()])
+        out = "".join(parts)
+
+    out = esc_html(out)
+
+    ls = _RE_LINK.find_all(out)
+    if ls.length() > 0:
+        parts = []
+        last = 0
+        for m in ls:
+            parts.append(out[last : m.start(0)])
+            href_u = resolve_href(m.group(2), depth_prefix)
+            ext = " target=\"_blank\" rel=\"noopener\"" if starts_with(href_u, "http") else ""
+            parts.append("<a href=\"" + href_u + "\"" + ext + ">" + m.group(1) + "</a>")
+            last = m.end(0)
+        parts.append(out[last : out.length()])
+        out = "".join(parts)
+
+    bs = _RE_BOLD.find_all(out)
+    if bs.length() > 0:
+        parts = []
+        last = 0
+        for m in bs:
+            parts.append(out[last : m.start(0)])
+            parts.append("<strong>" + m.group(1) + "</strong>")
+            last = m.end(0)
+        parts.append(out[last : out.length()])
+        out = "".join(parts)
+
+    es = _RE_EM.find_all(out)
+    if es.length() > 0:
+        parts = []
+        last = 0
+        for m in es:
+            parts.append(out[last : m.start(0)])
+            parts.append("<em>" + m.group(1) + "</em>")
+            last = m.end(0)
+        parts.append(out[last : out.length()])
+        out = "".join(parts)
+
+    ti = 0
+    while ti < tokens.length():
+        out = out.replace("@@KD_TOK_" + str(ti) + "@@", tokens[ti])
+        ti = ti + 1
+    return out

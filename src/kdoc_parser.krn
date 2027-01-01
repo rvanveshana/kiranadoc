@@ -1,10 +1,230 @@
 # kirana: language=en
 ## kiranadoc.kdoc_parser — Extracts `##` KEP-002 Docstrings, Classes, Methods & Functions from `.krn` Files.
+##
+## Supports English (`def`/`class`), Kannada romanized (`kriya`/`roopa`), and Kannada Unicode
+## (`ಕ್ರಿಯೆ`/`ರೂಪ`) declarations, multi-line signatures across balanced parentheses, decorator
+## preservation (`@decorator`), and nested-bracket-aware signature argument splitting.
 
 from kirana.regex import compile
+from utils import starts_with
 
-def _sw(s: str, p: str) -> bool:
-    return s.length() >= p.length() and s[0 : p.length()] == p
+_RE_PARAM = compile(r"^@param\s+([^\s:]+)\s*:\s*(.*)$")
+_RE_RET = compile(r"^@returns?\s*:?\s*(.*)$")
+_RE_RAISE = compile(r"^@raises?\s+([^\s:]+)\s*:\s*(.*)$")
+_RE_DEP = compile(r"^@deprecated\s*:?\s*(.*)$")
+_RE_SINCE = compile(r"^@since\s*:?\s*(.*)$")
+_RE_CLASS = compile(r"^(?:class|roopa|ರೂಪ)\s+([^\s(:]+)(?:\(([^)]*)\))?\s*:")
+_RE_TOP_DEF = compile(r"^(?:async\s+)?(?:def|kriya|ಕ್ರಿಯೆ)\s+([^\s(]+)\s*\(")
+_RE_METHOD_DEF = compile(r"^    (?:async\s+)?(?:def|kriya|ಕ್ರಿಯೆ)\s+([^\s(]+)\s*\(")
+
+## Finds the first index of single-character delimiter `target` at bracket depth 0 outside strings.
+## @param s: Input signature or parameter fragment.
+## @param target: Single-character delimiter such as `":"` or `"="`.
+## @returns Zero-based index of `target`, or `-1` if not found at top level.
+def split_top_level(s: str, target: str) -> int:
+    depth = 0
+    in_quote = ""
+    escaped = false
+    i = 0
+    n = s.length()
+    while i < n:
+        ch = s[i : i + 1]
+        if in_quote != "":
+            if escaped:
+                escaped = false
+            elif ch == "\\":
+                escaped = true
+            elif ch == in_quote:
+                in_quote = ""
+        else:
+            if ch == "\"" or ch == "'":
+                in_quote = ch
+            elif ch == "(" or ch == "[" or ch == "{":
+                depth = depth + 1
+            elif ch == ")" or ch == "]" or ch == "}":
+                if depth > 0:
+                    depth = depth - 1
+            elif depth == 0 and ch == target:
+                return i
+        i = i + 1
+    return -1
+
+## Splits a comma-separated parameter list while respecting `[...]`, `(...)`, `{...}`, and quotes.
+## @param raw_args: Raw parameter substring inside `def name(...)`.
+## @returns List of trimmed argument strings.
+def split_sig_args(raw_args: str) -> list:
+    t = raw_args.strip()
+    if t == "":
+        return []
+    out = []
+    depth = 0
+    in_quote = ""
+    escaped = false
+    start = 0
+    i = 0
+    n = t.length()
+    while i < n:
+        ch = t[i : i + 1]
+        if in_quote != "":
+            if escaped:
+                escaped = false
+            elif ch == "\\":
+                escaped = true
+            elif ch == in_quote:
+                in_quote = ""
+        else:
+            if ch == "\"" or ch == "'":
+                in_quote = ch
+            elif ch == "(" or ch == "[" or ch == "{":
+                depth = depth + 1
+            elif ch == ")" or ch == "]" or ch == "}":
+                if depth > 0:
+                    depth = depth - 1
+            elif depth == 0 and ch == ",":
+                seg = t[start : i].strip()
+                if seg != "":
+                    out.append(seg)
+                start = i + 1
+        i = i + 1
+    tail = t[start : n].strip()
+    if tail != "":
+        out.append(tail)
+    return out
+
+def _strip_line_comment(ln: str) -> str:
+    in_quote = ""
+    escaped = false
+    i = 0
+    n = ln.length()
+    while i < n:
+        ch = ln[i : i + 1]
+        if in_quote != "":
+            if escaped:
+                escaped = false
+            elif ch == "\\":
+                escaped = true
+            elif ch == in_quote:
+                in_quote = ""
+        else:
+            if ch == "\"" or ch == "'":
+                in_quote = ch
+            elif ch == "#":
+                return ln[0 : i]
+        i = i + 1
+    return ln
+
+def _collect_balanced_def(lines: list, start_idx: int) -> dict:
+    parts = []
+    depth = 0
+    saw_open = false
+    in_quote = ""
+    escaped = false
+    i = start_idx
+    n = lines.length()
+    while i < n:
+        clean = _strip_line_comment(lines[i]).strip()
+        parts.append(clean)
+        j = 0
+        while j < clean.length():
+            ch = clean[j : j + 1]
+            if in_quote != "":
+                if escaped:
+                    escaped = false
+                elif ch == "\\":
+                    escaped = true
+                elif ch == in_quote:
+                    in_quote = ""
+            else:
+                if ch == "\"" or ch == "'":
+                    in_quote = ch
+                elif ch == "(":
+                    depth = depth + 1
+                    saw_open = true
+                elif ch == ")":
+                    if depth > 0:
+                        depth = depth - 1
+            j = j + 1
+        if saw_open and depth == 0 and clean.length() > 0 and clean[clean.length() - 1 : clean.length()] == ":":
+            return {"sig": " ".join(parts), "next_idx": i + 1}
+        if saw_open and depth == 0 and i > start_idx:
+            break
+        i = i + 1
+    return {"sig": " ".join(parts), "next_idx": i + 1}
+
+def _extract_args_and_ret(sig: str) -> dict:
+    open_idx = sig.find("(")
+    if open_idx < 0:
+        return {"args": "", "ret": ""}
+    depth = 0
+    in_quote = ""
+    escaped = false
+    close_idx = -1
+    i = open_idx
+    n = sig.length()
+    while i < n:
+        ch = sig[i : i + 1]
+        if in_quote != "":
+            if escaped:
+                escaped = false
+            elif ch == "\\":
+                escaped = true
+            elif ch == in_quote:
+                in_quote = ""
+        else:
+            if ch == "\"" or ch == "'":
+                in_quote = ch
+            elif ch == "(":
+                depth = depth + 1
+            elif ch == ")":
+                depth = depth - 1
+                if depth == 0:
+                    close_idx = i
+                    break
+        i = i + 1
+    if close_idx < 0:
+        return {"args": "", "ret": ""}
+    raw_args = sig[open_idx + 1 : close_idx].strip()
+    args_norm = ", ".join(split_sig_args(raw_args))
+    rest = sig[close_idx + 1 : n].strip()
+    ret_t = ""
+    arr_idx = rest.find("->")
+    if arr_idx >= 0:
+        after_arr = rest[arr_idx + 2 : rest.length()].strip()
+        col_idx = split_top_level(after_arr, ":")
+        ret_t = after_arr[0 : col_idx].strip() if col_idx >= 0 else after_arr
+    return {"args": args_norm, "ret": ret_t}
+
+def _consume_decorator(lines: list, start_idx: int) -> int:
+    depth = 0
+    in_quote = ""
+    escaped = false
+    i = start_idx
+    n = lines.length()
+    while i < n:
+        clean = _strip_line_comment(lines[i])
+        j = 0
+        while j < clean.length():
+            ch = clean[j : j + 1]
+            if in_quote != "":
+                if escaped:
+                    escaped = false
+                elif ch == "\\":
+                    escaped = true
+                elif ch == in_quote:
+                    in_quote = ""
+            else:
+                if ch == "\"" or ch == "'":
+                    in_quote = ch
+                elif ch == "(" or ch == "[" or ch == "{":
+                    depth = depth + 1
+                elif ch == ")" or ch == "]" or ch == "}":
+                    if depth > 0:
+                        depth = depth - 1
+            j = j + 1
+        i = i + 1
+        if depth == 0:
+            break
+    return i
 
 def _parse_doc_block(doc_lines: list) -> dict:
     summary = []
@@ -17,28 +237,22 @@ def _parse_doc_block(doc_lines: list) -> dict:
     in_example = false
     cur_ex = []
 
-    re_param = compile(r"^@param\s+([a-zA-Z_]\w*)\s*:\s*(.*)$")
-    re_ret = compile(r"^@returns?\s*:?\s*(.*)$")
-    re_raise = compile(r"^@raises?\s+([a-zA-Z_]\w*)\s*:\s*(.*)$")
-    re_dep = compile(r"^@deprecated\s*:?\s*(.*)$")
-    re_since = compile(r"^@since\s*:?\s*(.*)$")
-
     for raw in doc_lines:
         txt = raw
-        if _sw(txt, "## "):
+        if starts_with(txt, "## "):
             txt = txt[3 : txt.length()]
-        elif _sw(txt, "##"):
+        elif starts_with(txt, "##"):
             txt = txt[2 : txt.length()]
         t = txt.strip()
 
-        if _sw(t, "@example"):
+        if starts_with(t, "@example"):
             if in_example and cur_ex.length() > 0:
                 examples.append("\n".join(cur_ex))
                 cur_ex = []
             in_example = true
             continue
         if in_example:
-            if _sw(t, "@"):
+            if starts_with(t, "@"):
                 if cur_ex.length() > 0:
                     examples.append("\n".join(cur_ex))
                     cur_ex = []
@@ -47,23 +261,23 @@ def _parse_doc_block(doc_lines: list) -> dict:
                 cur_ex.append(txt)
                 continue
 
-        mp = re_param.match(t, 0)
+        mp = _RE_PARAM.match(t, 0)
         if mp != none:
             params.append({"name": mp.group(1), "desc": mp.group(2)})
             continue
-        mr = re_ret.match(t, 0)
+        mr = _RE_RET.match(t, 0)
         if mr != none:
             returns = mr.group(1)
             continue
-        me = re_raise.match(t, 0)
+        me = _RE_RAISE.match(t, 0)
         if me != none:
             raises.append({"type": me.group(1), "desc": me.group(2)})
             continue
-        md = re_dep.match(t, 0)
+        md = _RE_DEP.match(t, 0)
         if md != none:
             deprecated = md.group(1)
             continue
-        ms = re_since.match(t, 0)
+        ms = _RE_SINCE.match(t, 0)
         if ms != none:
             since = ms.group(1)
             continue
@@ -93,29 +307,33 @@ def parse_kdoc_module(mod_name: str, source: str) -> dict:
     pending_doc = []
     cur_class = none
 
-    re_class = compile(r"^class\s+([A-Za-z_]\w*)(?:\(([^)]*)\))?\s*:")
-    re_top_def = compile(r"^def\s+([A-Za-z_]\w*)\s*\(([^)]*)\)(?:\s*->\s*([^:]+))?\s*:")
-    re_method = compile(r"^    def\s+([A-Za-z_]\w*)\s*\(([^)]*)\)(?:\s*->\s*([^:]+))?\s*:")
-
     i = 0
     n = lines.length()
     in_header = true
     while i < n:
         ln = lines[i]
         t = ln.strip()
-        if i == 0 and _sw(t, "# kirana:"):
+        if i == 0 and starts_with(t, "# kirana:"):
             i = i + 1
             continue
-        if in_header and _sw(t, "##"):
+        if in_header and starts_with(t, "##"):
             mod_doc_lines.append(t)
+            i = i + 1
+            continue
+        if in_header and t == "" and mod_doc_lines.length() > 0:
+            in_header = false
             i = i + 1
             continue
         if in_header and t != "":
             in_header = false
 
-        if _sw(t, "##"):
+        if starts_with(t, "##"):
             pending_doc.append(t)
             i = i + 1
+            continue
+
+        if starts_with(t, "@"):
+            i = _consume_decorator(lines, i)
             continue
 
         if t == "":
@@ -123,12 +341,18 @@ def parse_kdoc_module(mod_name: str, source: str) -> dict:
             i = i + 1
             continue
 
-        mc = re_class.match(ln, 0)
+        mc = _RE_CLASS.match(ln, 0)
         if mc != none:
             cname = mc.group(1)
             base = mc.group(2) if mc.group(2) != none else ""
-            if not _sw(cname, "_"):
-                cur_class = {"name": cname, "base": base.strip(), "doc": _parse_doc_block(pending_doc), "methods": [], "line": i + 1}
+            if not starts_with(cname, "_"):
+                cur_class = {
+                    "name": cname,
+                    "base": base.strip(),
+                    "doc": _parse_doc_block(pending_doc),
+                    "methods": [],
+                    "line": i + 1
+                }
                 classes.append(cur_class)
             else:
                 cur_class = none
@@ -136,30 +360,50 @@ def parse_kdoc_module(mod_name: str, source: str) -> dict:
             i = i + 1
             continue
 
-        md = re_top_def.match(ln, 0)
+        md = _RE_TOP_DEF.match(ln, 0)
         if md != none:
             cur_class = none
             fname = md.group(1)
-            if not _sw(fname, "_"):
-                ret_t = md.group(3).strip() if md.group(3) != none else ""
-                functions.append({"name": fname, "args": md.group(2).strip(), "ret": ret_t, "doc": _parse_doc_block(pending_doc), "line": i + 1})
+            collected = _collect_balanced_def(lines, i)
+            if not starts_with(fname, "_"):
+                sig_parts = _extract_args_and_ret(str(collected["sig"]))
+                functions.append({
+                    "name": fname,
+                    "args": sig_parts["args"],
+                    "ret": sig_parts["ret"],
+                    "doc": _parse_doc_block(pending_doc),
+                    "line": i + 1
+                })
             pending_doc = []
-            i = i + 1
+            i = collected["next_idx"]
             continue
 
-        mm = re_method.match(ln, 0)
+        mm = _RE_METHOD_DEF.match(ln, 0)
         if mm != none and cur_class != none:
             mname = mm.group(1)
-            if not _sw(mname, "_") or mname == "__init__" or mname == "__enter__" or mname == "__exit__" or mname == "__str__":
-                ret_t = mm.group(3).strip() if mm.group(3) != none else ""
-                cur_class["methods"].append({"name": mname, "args": mm.group(2).strip(), "ret": ret_t, "doc": _parse_doc_block(pending_doc), "line": i + 1})
+            collected = _collect_balanced_def(lines, i)
+            is_dunder = mname == "__init__" or mname == "__enter__" or mname == "__exit__" or mname == "__str__"
+            if not starts_with(mname, "_") or is_dunder:
+                sig_parts = _extract_args_and_ret(str(collected["sig"]))
+                cur_class["methods"].append({
+                    "name": mname,
+                    "args": sig_parts["args"],
+                    "ret": sig_parts["ret"],
+                    "doc": _parse_doc_block(pending_doc),
+                    "line": i + 1
+                })
             pending_doc = []
-            i = i + 1
+            i = collected["next_idx"]
             continue
 
-        if not _sw(ln, " "):
+        if not starts_with(ln, " "):
             cur_class = none
         pending_doc = []
         i = i + 1
 
-    return {"module": mod_name, "doc": _parse_doc_block(mod_doc_lines), "classes": classes, "functions": functions}
+    return {
+        "module": mod_name,
+        "doc": _parse_doc_block(mod_doc_lines),
+        "classes": classes,
+        "functions": functions
+    }

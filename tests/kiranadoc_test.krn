@@ -1,144 +1,322 @@
 # kirana: language=en
-# tests/kiranadoc_test.krn — Unit tests for KiranaDoc parser, Markdown, badges, Mermaid, SEO & icons.
+# tests/kiranadoc_test.krn — Comprehensive Unit & End-to-End Tests for KiranaDoc.
 
 from kirana.testing import TestSuite, assert_eq, assert_true
-from config import normalize_version_track, default_doc_config
-from kdoc_parser import parse_kdoc_module
+from kirana.path import exists, path_join, read_text, write_text
+from kirana.buffers import bytes_alloc, set as buf_set, length as buf_len, get as buf_get
+from utils import esc_html, is_valid_hex_color, extract_url_path_prefix, sort_strings
+from config import normalize_version_track, default_doc_config, parse_cli_args
+from kdoc_parser import parse_kdoc_module, split_sig_args
 from markdown import render_markdown, extract_toc
-from html_theme import render_api_module_html, render_page_shell
-from sponsors import resolve_sponsor_logo, render_sponsors_home_html, render_sponsors_beacon_html, inject_home_stage
+from markdown_inline import heading_slug, resolve_href
+from html_theme import render_api_module_html, render_page_shell, build_site_css
+from syntax_js import render_client_scripts
+from sponsors import (
+    resolve_sponsor_logo, render_sponsors_home_html,
+    render_sponsors_beacon_html, render_sponsors_mobile_strip_html, inject_home_stage
+)
+from builder import ensure_dir, build_docs_site
 
-def _t_parse_kdoc_class_and_function():
-    src = (
-        "# kirana: language=en\n"
-        + "## Math utilities for Kirana.\n"
-        + "## Represents a 2D vector.\n"
-        + "class Vec2:\n"
-        + "    ## Returns Euclidean length.\n"
-        + "    ## @returns Length as float.\n"
-        + "    def length() -> float:\n"
-        + "        return 1.0\n"
-        + "## Adds two numbers.\n"
-        + "## @param a: First number.\n"
-        + "## @param b: Second number.\n"
-        + "## @returns Sum.\n"
-        + "def add(a: int, b: int) -> int:\n"
-        + "    return a + b\n"
-    )
-    mod = parse_kdoc_module("demo.math", src)
-    assert_eq(mod["classes"].length(), 1)
-    assert_eq(mod["classes"][0]["name"], "Vec2")
-    assert_eq(mod["classes"][0]["methods"].length(), 1)
-    assert_eq(mod["functions"].length(), 1)
-    assert_eq(mod["functions"][0]["doc"]["params"].length(), 2)
-    res = render_api_module_html(mod)
-    assert_true(res["html"].find("Vec2") >= 0)
-    assert_true(res["html"].find("First number.") >= 0)
-    assert_true(res["toc"].length() >= 2)
+def _t_cli_args_parsing():
+    p = parse_cli_args(["--config", "custom.json", "--out", "public", "--version", "v0.4.1", "--track", "patch", "--no-latest"])
+    assert_true(p["ok"])
+    assert_eq(p["help"], false)
+    assert_eq(p["config"], "custom.json")
+    assert_eq(p["out"], "public")
+    assert_eq(p["version"], "v0.4.1")
+    assert_eq(p["track"], "patch")
+    assert_eq(p["no_latest"], true)
 
-def _t_markdown_badges_mermaid_figures_and_toc():
-    md = (
-        "# Hello\n\n"
-        + "[![Docs](https://img.shields.io/badge/docs-ok-blue.svg)](https://rvanveshana.com)\n\n"
-        + "## Quick Start\n\n"
-        + "![Studio Preview](assets/preview.png)\n\n"
-        + "```mermaid\nflowchart LR\n  A --> B\n```\n\n"
-        + "> [!TIP]\n> Use `kirana.regex` with **bold** and [Guide](docs/intro.md).\n\n"
-        + "| A | B |\n|---|---|\n| 1 | 2 |\n"
-    )
-    html = render_markdown(md, "../../")
-    assert_true(html.find("<h1>Hello</h1>") >= 0)
-    assert_true(html.find("<a class=\"badge-link\"") >= 0)
-    assert_true(html.find("<img src=\"https://img.shields.io/badge/docs-ok-blue.svg\"") >= 0)
-    assert_true(html.find("<figure class=\"doc-figure\"><img src=\"../../assets/preview.png\"") >= 0)
-    assert_true(html.find("<div class=\"mermaid\">flowchart LR") >= 0)
-    assert_true(html.find("guides/intro/") >= 0)
-    assert_true(html.find("callout-tip") >= 0)
-    code_lit = render_markdown("Supports `[![alt](img)](url)` and `docs/*.md` safely.", "")
-    assert_true(code_lit.find("<code>[![alt](img)](url)</code>") >= 0)
-    assert_true(code_lit.find("<img") < 0)
-    toc = extract_toc(md)
-    assert_eq(toc.length(), 1)
-    assert_eq(toc[0]["id"], "quick-start")
+    h = parse_cli_args(["--help"])
+    assert_true(h["ok"])
+    assert_true(h["help"])
 
-def _t_version_tracks_seo_icons_and_mermaid_loader():
-    assert_eq(normalize_version_track("v0.6.3", "minor"), "v0.6")
-    assert_eq(normalize_version_track("v0.1.0", "minor"), "v0.1")
-    assert_eq(normalize_version_track("main", "minor"), "latest")
-    assert_eq(normalize_version_track("v0.6.3", "patch"), "v0.6.3")
+    bad_flag = parse_cli_args(["--bogus"])
+    assert_eq(bad_flag["ok"], false)
+    assert_true(bad_flag["error"].find("Unknown option") >= 0)
+
+    missing_val = parse_cli_args(["--out"])
+    assert_eq(missing_val["ok"], false)
+    assert_true(missing_val["error"].find("Missing value") >= 0)
+
+    bad_track = parse_cli_args(["--track", "major"])
+    assert_eq(bad_track["ok"], false)
+
+def _t_xss_and_url_sanitization():
+    assert_eq(esc_html("a'b\"c<d>e&f"), "a&#39;b&quot;c&lt;d&gt;e&amp;f")
+    assert_eq(resolve_href("javascript:alert(1)", "../../"), "#")
+    assert_eq(resolve_href("  JaVaScRiPt:alert(1)", ""), "#")
+    assert_eq(resolve_href("vbscript:msgbox(1)", ""), "#")
+    assert_eq(resolve_href("data:text/html,<script>alert(1)</script>", ""), "#")
+
+    md_xss = render_markdown("[click](javascript:alert(1)) and [ok](https://example.com)", "")
+    assert_true(md_xss.find("href=\"#\"") >= 0)
+    assert_true(md_xss.find("javascript:") < 0)
+    assert_true(md_xss.find("https://example.com") >= 0)
+
+    js = render_client_scripts("../../", "latest", true)
+    assert_true(js.find("securityLevel:'strict'") >= 0)
+    assert_true(js.find("securityLevel:'loose'") < 0)
+    assert_true(js.find("createElement('option')") >= 0)
+    assert_true(js.find("createElement('a')") >= 0)
+    assert_true(js.find("safeHref(") >= 0)
+
+    assert_true(is_valid_hex_color("#14b8a6"))
+    assert_true(is_valid_hex_color("#fff"))
+    assert_eq(is_valid_hex_color("#14b8a6;} body{display:none}"), false)
 
     cfg = default_doc_config()
-    cfg["baseUrl"] = "https://rvanveshana.github.io/demo"
-    cfg["repoUrl"] = "https://github.com/rvanveshana/demo"
-    latest_html = render_page_shell(cfg, {
-        "title": "Home", "route": "", "depth": "", "summary": "Demo docs",
-        "body": "<div class=\"mermaid\">graph LR; A-->B</div>",
-        "toc": [], "prev": {"route": "__none__", "title": ""}, "next": {"route": "__none__", "title": ""},
+    cfg["accent"] = "#14b8a6;} body{color:red"
+    css = build_site_css(cfg, "")
+    assert_true(css.find("--accent:#14b8a6;") >= 0)
+    assert_true(css.find("body{color:red") < 0)
+
+    cfg2 = default_doc_config()
+    cfg2["name"] = "Docs </script><img onerror=1>"
+    html = render_page_shell(cfg2, {
+        "title": "Test </script>", "route": "", "depth": "", "summary": "Safe \"quote\" & </script>",
+        "body": "<p>ok</p>", "toc": [],
+        "prev": {"route": "__none__", "title": ""}, "next": {"route": "__none__", "title": ""},
         "track": "latest", "is_latest": true
     }, [], "")
-    assert_true(latest_html.find("content=\"index, follow\"") >= 0)
-    assert_true(latest_html.find("<div class=\"ver-banner\">") < 0)
-    assert_true(latest_html.find("https://rvanveshana.github.io/demo/latest/") >= 0)
-    assert_true(latest_html.find("aria-label=\"GitHub Repository\"") >= 0)
-    assert_true(latest_html.find("ico-sun") >= 0)
-    assert_true(latest_html.find("mermaid.esm.min.mjs") >= 0)
-    assert_true(latest_html.find("RV Anveshana") >= 0)
-    assert_true(latest_html.find("\\u0026") < 0)
+    assert_true(html.find("</script><img onerror=1>") < 0)
+    assert_true(html.find("<\\/script>") >= 0)
 
-    old_html = render_page_shell(cfg, {
-        "title": "Intro", "route": "guides/intro/", "depth": "../../", "summary": "Intro guide",
-        "body": "<p>hi</p>", "toc": [],
-        "prev": {"route": "__none__", "title": ""}, "next": {"route": "__none__", "title": ""},
-        "track": "v0.1", "is_latest": false
-    }, [], "")
-    assert_true(old_html.find("content=\"noindex, follow\"") >= 0)
-    assert_true(old_html.find("<div class=\"ver-banner\">") >= 0)
-    assert_true(old_html.find("https://rvanveshana.github.io/demo/latest/guides/intro/") >= 0)
-    assert_true(old_html.find("mermaid.esm.min.mjs") < 0)
+def _t_kdoc_multiline_decorators_kannada_and_since():
+    args = split_sig_args("items: list[tuple[int, str]], sep: str = \",\", opts: dict[str, int] = {}")
+    assert_eq(args.length(), 3)
+    assert_eq(args[0], "items: list[tuple[int, str]]")
+    assert_eq(args[1], "sep: str = \",\"")
+    assert_eq(args[2], "opts: dict[str, int] = {}")
 
-def _t_sponsors_showcase_remote_local_and_opt_in():
+    src = (
+        "# kirana: language=en\n"
+        + "## Core math utilities.\n\n"
+        + "## Represents a 2D vector.\n"
+        + "## @since v0.2.0\n"
+        + "@dataclass\n"
+        + "class Vec2:\n"
+        + "    ## Computes scaled norm.\n"
+        + "    ## @param scale: Factor.\n"
+        + "    ## @returns Scaled norm.\n"
+        + "    @cached\n"
+        + "    def norm(\n"
+        + "        scale: float = 1.0,\n"
+        + "        tags: list[str] = [\"a,b\"]\n"
+        + "    ) -> float:\n"
+        + "        return scale\n"
+        + "\n"
+        + "## Adds two values.\n"
+        + "## @param a: First operand.\n"
+        + "## @param b: Second operand.\n"
+        + "## @returns Sum.\n"
+        + "## @since v0.1.0\n"
+        + "@export(\"add\")\n"
+        + "def add(\n"
+        + "    a: int,\n"
+        + "    b: int = 0\n"
+        + ") -> int:\n"
+        + "    return a + b\n"
+        + "\n"
+        + "## Kannada romanized class.\n"
+        + "roopa Vahana:\n"
+        + "    ## Starts engine.\n"
+        + "    kriya start() -> bool:\n"
+        + "        return true\n"
+        + "\n"
+        + "## Kannada Unicode class.\n"
+        + "ರೂಪ ಲೆಕ್ಕ:\n"
+        + "    ## ಕೂಡಿಸುತ್ತದೆ.\n"
+        + "    ಕ್ರಿಯೆ ಒಟ್ಟು(ಅ: int, ಬ: int) -> int:\n"
+        + "        return ಅ + ಬ\n"
+    )
+    mod = parse_kdoc_module("demo.math", src)
+    assert_eq(mod["classes"].length(), 3)
+    assert_eq(mod["classes"][0]["name"], "Vec2")
+    assert_eq(mod["classes"][0]["doc"]["since"], "v0.2.0")
+    assert_eq(mod["classes"][0]["methods"].length(), 1)
+    assert_eq(mod["classes"][0]["methods"][0]["name"], "norm")
+    assert_eq(mod["classes"][0]["methods"][0]["ret"], "float")
+    assert_eq(mod["classes"][1]["name"], "Vahana")
+    assert_eq(mod["classes"][1]["methods"][0]["name"], "start")
+    assert_eq(mod["classes"][2]["name"], "ಲೆಕ್ಕ")
+    assert_eq(mod["classes"][2]["methods"][0]["name"], "ಒಟ್ಟು")
+    assert_eq(mod["functions"].length(), 1)
+    assert_eq(mod["functions"][0]["name"], "add")
+    assert_eq(mod["functions"][0]["doc"]["since"], "v0.1.0")
+    assert_eq(mod["functions"][0]["doc"]["summary"], "Adds two values.")
+
+    res = render_api_module_html(mod)
+    assert_true(res["html"].find("badge-since") >= 0)
+    assert_true(res["html"].find("Since v0.2.0") >= 0)
+    assert_true(res["html"].find("list[str]") >= 0)
+
+def _t_markdown_edge_cases_and_unicode_slugs():
+    assert_eq(heading_slug("ಕನ್ನಡ ಮಾರ್ಗದರ್ಶಿ"), "ಕನ್ನಡ-ಮಾರ್ಗದರ್ಶಿ")
+    assert_eq(resolve_href("docs/getting-started.md#cli-usage", "../../"), "../../guides/getting-started/#cli-usage")
+
+    md = (
+        "# Hello\n\n"
+        + "## Setup\n\n"
+        + "> [!NOTE] Immediate inline callout detail.\n"
+        + "> Second line.\n\n"
+        + "## Setup\n\n"
+        + "## ಕನ್ನಡ ಮಾರ್ಗದರ್ಶಿ\n\n"
+        + "| Key | Notes |\n"
+        + "| :--- | :--- |\n"
+        + "| dash | keep --- data |\n\n"
+        + "```kirana\n"
+        + "x = 42\n"
+    )
+    html = render_markdown(md, "../../")
+    assert_true(html.find("Immediate inline callout detail.") >= 0)
+    assert_true(html.find("keep --- data") >= 0)
+    assert_true(html.find("id=\"setup\"") >= 0)
+    assert_true(html.find("id=\"setup-2\"") >= 0)
+    assert_true(html.find("id=\"ಕನ್ನಡ-ಮಾರ್ಗದರ್ಶಿ\"") >= 0)
+    assert_true(html.find("x = 42") >= 0)
+
+    toc = extract_toc(md)
+    assert_eq(toc.length(), 3)
+    assert_eq(toc[0]["id"], "setup")
+    assert_eq(toc[1]["id"], "setup-2")
+    assert_eq(toc[2]["id"], "ಕನ್ನಡ-ಮಾರ್ಗದರ್ಶಿ")
+
+def _t_config_defaults_sponsors_theme_swap_and_footer():
     cfg = default_doc_config()
+    assert_eq(cfg["author"], "")
+    assert_eq(cfg["sponsorName"], "")
+    assert_eq(cfg["sponsorUrl"], "")
     assert_eq(render_sponsors_home_html(cfg, ""), "")
     assert_eq(render_sponsors_beacon_html(cfg, ""), "")
+    assert_eq(render_sponsors_mobile_strip_html(cfg, ""), "")
 
-    assert_eq(resolve_sponsor_logo("https://cdn.example.com/logo.svg", "../../"), "https://cdn.example.com/logo.svg")
-    assert_eq(resolve_sponsor_logo("assets/sponsors/rva.svg", "../../"), "../../assets/sponsors/rva.svg")
-    assert_eq(resolve_sponsor_logo("assets/sponsors/rva.svg", ""), "assets/sponsors/rva.svg")
-    assert_eq(resolve_sponsor_logo("", "../../"), "")
+    assert_eq(normalize_version_track("v0.6.3", "minor"), "v0.6")
+    assert_eq(normalize_version_track("main", "minor"), "latest")
+    assert_eq(normalize_version_track("v0.6.3", "patch"), "v0.6.3")
+    assert_eq(extract_url_path_prefix("https://org.github.io/kiranadoc"), "/kiranadoc")
+    assert_eq(extract_url_path_prefix("https://docs.example.com"), "")
+    assert_eq(sort_strings(["z", "a", "m"]), ["a", "m", "z"])
 
+    cfg["customFooterHtml"] = "<span class=\"custom-note\">MIT Licensed</span>"
     cfg["sponsors"] = {
         "enabled": true,
-        "title": "Sponsors \\u0026 Supporters",
-        "ctaLabel": "Support via Razorpay",
-        "ctaUrl": "https://razorpay.me/@ravikiranabyadarahalli",
-        "corporateUrl": "https://rvanveshana.com",
+        "title": "Our Sponsors",
+        "rotateSeconds": 9,
+        "ctaLabel": "Donate",
+        "ctaUrl": "https://donate.example.com",
+        "corporateUrl": "https://corp.example.com",
         "items": [
-            {"name": "RV Anveshana", "tier": "platinum", "url": "https://rvanveshana.com", "logo": "assets/sponsors/rvanveshana.svg", "tagline": "Founding Sponsor \\u0026 R\\u0026D"},
-            {"name": "Cloud Co", "tier": "gold", "url": "https://cloud.example", "logo": "https://cloud.example/logo.png"},
-            {"name": "Asha Rao", "tier": "backer", "url": "https://github.com/asha", "logo": ""}
+            {
+                "name": "Acme Labs",
+                "tier": "platinum",
+                "url": "https://acme.example.com",
+                "logo": "assets/acme-light.svg",
+                "logoDark": "assets/acme-dark.svg"
+            },
+            {
+                "name": "Cloud Co",
+                "tier": "gold",
+                "url": "https://cloud.example.com",
+                "logo": "https://cloud.example.com/logo.png"
+            }
         ]
     }
     wall = render_sponsors_home_html(cfg, "")
-    assert_true(wall.find("Sponsors &amp; Supporters") >= 0)
-    assert_true(wall.find("\\u0026") < 0)
-    assert_true(wall.find("assets/sponsors/rvanveshana.svg") >= 0)
-    assert_true(wall.find("https://cloud.example/logo.png") >= 0)
-    assert_true(wall.find("Asha Rao") >= 0)
-    assert_true(wall.find("AR") >= 0)
-    assert_true(wall.find("https://razorpay.me/@ravikiranabyadarahalli") >= 0)
+    assert_true(wall.find("ko-logo-light") >= 0)
+    assert_true(wall.find("ko-logo-dark") >= 0)
+    assert_true(wall.find("assets/acme-light.svg") >= 0)
+    assert_true(wall.find("assets/acme-dark.svg") >= 0)
+
     beacon = render_sponsors_beacon_html(cfg, "../../")
-    assert_true(beacon.find("../../assets/sponsors/rvanveshana.svg") >= 0)
-    assert_true(beacon.find("https://cloud.example/logo.png") >= 0)
+    assert_true(beacon.find("data-kp-rot=\"9000\"") >= 0)
     assert_true(beacon.find("ko-rail-dots") >= 0)
-    injected = inject_home_stage("<h1>Title</h1><p>Body</p>", "<section class=\"ko-gallery\"></section>")
+
+    page = render_page_shell(cfg, {
+        "title": "Home", "route": "", "depth": "", "summary": "Neutral docs",
+        "body": "<p>Hello</p>", "toc": [],
+        "prev": {"route": "__none__", "title": ""}, "next": {"route": "__none__", "title": ""},
+        "track": "latest", "is_latest": true
+    }, [], "")
+    assert_true(page.find("MIT Licensed") >= 0)
+    assert_true(page.find("ko-logo-light") >= 0)
+    assert_true(page.find("Ravikirana") < 0)
+
+    assert_eq(resolve_sponsor_logo("javascript:alert(1)", ""), "")
+    injected = inject_home_stage("<p>Body</p>", "<section class=\"ko-gallery\"></section>")
     assert_true(injected.find("</p>\n<section class=\"ko-gallery\">") >= 0)
+
+def _t_e2e_build_docs_site_assets_versions_and_robots():
+    root = "site_preview/_test_e2e_proj"
+    docs_dir = path_join(root, "docs")
+    assets_dir = path_join(docs_dir, "assets")
+    src_dir = path_join(root, "src")
+    out_dir = path_join(root, "out")
+    ensure_dir(assets_dir)
+    ensure_dir(src_dir)
+    ensure_dir(path_join(out_dir, "videos"))
+    ensure_dir(path_join(out_dir, "v0.1"))
+
+    write_text(path_join(root, "README.md"), "# Mini Project\n\nEnd-to-end documentation build verification from configDir.\n")
+    write_text(path_join(docs_dir, "guide.md"), "# User Guide\n\nSee [Home](README.md) and ![Icon](assets/pixel.png).\n")
+    write_text(path_join(src_dir, "sample.krn"), "# kirana: language=en\n## Sample API module.\n## Greets user.\n## @since v0.2\ndef greet(name: str) -> str:\n    return name\n")
+
+    raw_png = bytes_alloc(8)
+    buf_set(raw_png, 0, 137)
+    buf_set(raw_png, 1, 80)
+    buf_set(raw_png, 2, 78)
+    buf_set(raw_png, 3, 71)
+    buf_set(raw_png, 4, 0)
+    buf_set(raw_png, 5, 255)
+    buf_set(raw_png, 6, 10)
+    buf_set(raw_png, 7, 26)
+    __kirana_file_write_bytes(path_join(assets_dir, "pixel.png"), raw_png)
+
+    cfg = default_doc_config()
+    cfg["name"] = "Mini Project"
+    cfg["version"] = "v0.2.1"
+    cfg["baseUrl"] = "https://org.github.io/myrepo"
+    cfg["configDir"] = root
+    cfg["docsDir"] = "docs"
+    cfg["assetsDir"] = "docs/assets"
+    cfg["sources"] = ["src"]
+    cfg["outDir"] = out_dir
+
+    res = build_docs_site(cfg)
+    assert_eq(res["guides"], 1)
+    assert_eq(res["modules"], 1)
+    assert_true(exists(path_join(out_dir, "latest/index.html")))
+    assert_true(exists(path_join(out_dir, "v0.2/index.html")))
+    assert_true(exists(path_join(out_dir, "latest/guides/guide/index.html")))
+    assert_true(exists(path_join(out_dir, "latest/api/sample/index.html")))
+
+    home_html = read_text(path_join(out_dir, "latest/index.html"))
+    assert_true(home_html.find("End-to-end documentation build verification from configDir.") >= 0)
+
+    robots = read_text(path_join(out_dir, "robots.txt"))
+    assert_true(robots.find("Allow: /myrepo/latest/") >= 0)
+    assert_true(robots.find("Disallow: /myrepo/v*/") >= 0)
+    assert_true(robots.find("Sitemap: https://org.github.io/myrepo/sitemap.xml") >= 0)
+
+    vj = read_text(path_join(out_dir, "versions.json"))
+    assert_true(vj.find("\"v0.2\"") >= 0)
+    assert_true(vj.find("\"v0.1\"") >= 0)
+    assert_true(vj.find("videos") < 0)
+
+    copied = __kirana_file_read_bytes(path_join(out_dir, "latest/assets/pixel.png"))
+    assert_eq(buf_len(copied), 8)
+    assert_eq(buf_get(copied, 0), 137)
+    assert_eq(buf_get(copied, 4), 0)
+    assert_eq(buf_get(copied, 5), 255)
 
 def main():
     s = TestSuite("kiranadoc")
-    s.test("parses KDoc classes, methods, functions & params", _t_parse_kdoc_class_and_function)
-    s.test("renders badges, figures, Mermaid, callouts, links & TOC", _t_markdown_badges_mermaid_figures_and_toc)
-    s.test("normalizes version tracks, SEO canonicals, icons & Mermaid loader", _t_version_tracks_seo_icons_and_mermaid_loader)
-    s.test("renders opt-in sponsors showcase with remote, local & monogram logos", _t_sponsors_showcase_remote_local_and_opt_in)
+    s.test("CLI args start at argv[0] and reject unknown/incomplete flags", _t_cli_args_parsing)
+    s.test("XSS, URL schemes, hex accent, Mermaid strict & JSON-LD escaping", _t_xss_and_url_sanitization)
+    s.test("KDoc multi-line defs, decorators, @since & Kannada kn/knu keywords", _t_kdoc_multiline_decorators_kannada_and_since)
+    s.test("Markdown EOF fence, table rows, #fragment links, callouts & Unicode slugs", _t_markdown_edge_cases_and_unicode_slugs)
+    s.test("neutral defaults, customFooterHtml, rotateSeconds & logoDark swap", _t_config_defaults_sponsors_theme_swap_and_footer)
+    s.test("end-to-end build_docs_site with binary assets, versions & robots prefix", _t_e2e_build_docs_site_assets_versions_and_robots)
     s.finish()
 
 main()

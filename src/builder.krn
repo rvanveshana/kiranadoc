@@ -1,35 +1,63 @@
 # kirana: language=en
-## kiranadoc.builder — Trailing-Slash Static Site Builder with Asset Copy, Incremental Versions & SEO.
+## kiranadoc.builder — Trailing-Slash Static Site Builder with Binary Asset Copy, Versions & SEO.
 
-from kirana.path import exists, is_dir, mkdir, list_dir, path_join, stem, read_text, write_text
+from kirana.path import exists, is_dir, mkdir, list_dir, path_join, stem, dirname, read_text, write_text
+from kirana.files import read_bytes, write_bytes
 from kirana.json import encode as json_encode, decode as json_decode
+from kirana.regex import compile
+from utils import (
+    ends_with, esc_html, sort_strings, strip_trailing_slash,
+    extract_url_path_prefix, is_abs_path
+)
 from config import normalize_version_track
 from kdoc_parser import parse_kdoc_module
-from markdown import esc_html, render_markdown, extract_toc, extract_summary, heading_slug
-from html_theme import render_api_module_html, render_page_shell, favicon_link_tag
+from markdown import render_markdown, extract_toc, extract_summary
+from markdown_inline import heading_slug
+from html_theme import render_api_module_html, render_page_shell, favicon_link_tag, build_site_css
 
-def _ew(s: str, suf: str) -> bool:
-    return s.length() >= suf.length() and s[s.length() - suf.length() : s.length()] == suf
+_RE_VER_DIR = compile(r"^v[0-9]+\.[0-9]+")
 
-def _ensure_dir(path: str):
-    if path == "" or exists(path):
+def _trim_dir_trail(path: str) -> str:
+    p = path.strip()
+    while p.length() > 1:
+        last = p[p.length() - 1 : p.length()]
+        if last != "/" and last != "\\":
+            break
+        if p.length() == 3 and p[1 : 2] == ":":
+            break
+        p = p[0 : p.length() - 1]
+    return p
+
+## Recursively ensures that `path` and all of its parent directories exist (POSIX & Windows safe).
+## @param path: Relative or absolute directory path (e.g. `"/tmp/site"` or `"C:\\out\\sub"`).
+def ensure_dir(path: str):
+    p = _trim_dir_trail(path)
+    if p == "" or p == "." or exists(p):
         return none
-    parts = path.replace("\\", "/").split("/")
-    cur = ""
-    for p in parts:
-        if p == "":
-            continue
-        cur = p if cur == "" else (cur + "/" + p)
-        if not exists(cur):
-            mkdir(cur)
+    parent = dirname(p)
+    if parent != "" and parent != "." and parent != p:
+        ensure_dir(parent)
+    if not exists(p):
+        mkdir(p)
+
+def _resolve_cfg_rel(cfg_dir: str, rel_or_abs: str) -> str:
+    p = rel_or_abs.strip()
+    if p == "" or is_abs_path(p) or cfg_dir == "" or cfg_dir == ".":
+        return p
+    return path_join(cfg_dir, p)
+
+def _copy_binary_file(src: str, dst: str):
+    buf = read_bytes(src)
+    write_bytes(dst, buf)
 
 def _walk_ext(root: str, ext: str, rel_prefix: str, out: list):
     if not exists(root) or not is_dir(root):
         return none
     entries = []
     try:
-        entries = list_dir(root)
-    except:
+        entries = sort_strings(list_dir(root))
+    except err:
+        print("Warning: failed to read directory '" + root + "': " + str(err))
         return none
     for name in entries:
         if name == ".git" or name == "dist" or name == ".kirana" or name == "zig-out" or name == "assets":
@@ -38,17 +66,18 @@ def _walk_ext(root: str, ext: str, rel_prefix: str, out: list):
         rel = name if rel_prefix == "" else (rel_prefix + "/" + name)
         if is_dir(full):
             _walk_ext(full, ext, rel, out)
-        elif _ew(name, ext):
+        elif ends_with(name, ext):
             out.append({"full": full, "rel": rel, "name": name})
 
 def _copy_dir_assets(src_dir: str, dst_dir: str):
     if src_dir == "" or not exists(src_dir) or not is_dir(src_dir):
         return none
-    _ensure_dir(dst_dir)
+    ensure_dir(dst_dir)
     entries = []
     try:
-        entries = list_dir(src_dir)
-    except:
+        entries = sort_strings(list_dir(src_dir))
+    except err:
+        print("Warning: failed to list assets directory '" + src_dir + "': " + str(err))
         return none
     for name in entries:
         s_full = path_join(src_dir, name)
@@ -57,9 +86,9 @@ def _copy_dir_assets(src_dir: str, dst_dir: str):
             _copy_dir_assets(s_full, d_full)
         else:
             try:
-                write_text(d_full, read_text(s_full))
-            except:
-                pass
+                _copy_binary_file(s_full, d_full)
+            except err:
+                print("Warning: failed to copy asset '" + s_full + "' -> '" + d_full + "': " + str(err))
 
 def _pretty_title(raw: str) -> str:
     words = raw.replace("-", " ").replace("_", " ").split(" ")
@@ -67,7 +96,10 @@ def _pretty_title(raw: str) -> str:
     for w in words:
         if w == "":
             continue
-        if w == "api" or w == "cli" or w == "orm" or w == "raw" or w == "exif" or w == "seo" or w == "css" or w == "ui" or w == "onnx":
+        if (
+            w == "api" or w == "cli" or w == "orm" or w == "raw" or w == "exif"
+            or w == "seo" or w == "css" or w == "ui" or w == "onnx"
+        ):
             out.append(w.upper())
         else:
             out.append(w[0 : 1].upper() + w[1 : w.length()])
@@ -99,17 +131,17 @@ def _merge_versions(out_root: str, current_track: str, update_latest: bool) -> l
                     s = str(old_v)
                     if s != "" and not _list_has(vers, s):
                         vers.append(s)
-        except:
-            pass
+        except err:
+            print("Warning: failed to parse existing '" + vj_path + "': " + str(err))
 
     if exists(out_root) and is_dir(out_root):
         try:
-            for d in list_dir(out_root):
-                if d.length() >= 2 and d[0 : 1] == "v" and is_dir(path_join(out_root, d)):
+            for d in sort_strings(list_dir(out_root)):
+                if _RE_VER_DIR.match(d, 0) != none and is_dir(path_join(out_root, d)):
                     if not _list_has(vers, d):
                         vers.append(d)
-        except:
-            pass
+        except err:
+            print("Warning: failed to scan output directory '" + out_root + "': " + str(err))
     return vers
 
 def _collect_guides(docs_dir: str, site_desc: str) -> list:
@@ -131,11 +163,12 @@ def _collect_guides(docs_dir: str, site_desc: str) -> list:
         })
     return guides
 
-def _collect_api_mods(sources: list) -> list:
+def _collect_api_mods(sources: list, cfg_dir: str) -> list:
     api_mods = []
     for src_root in sources:
+        resolved_src = _resolve_cfg_rel(cfg_dir, str(src_root))
         kfiles = []
-        _walk_ext(str(src_root), ".krn", "", kfiles)
+        _walk_ext(resolved_src, ".krn", "", kfiles)
         for kf in kfiles:
             mod_name = kf["rel"][0 : kf["rel"].length() - 4].replace("/", ".").replace("\\", ".")
             parsed = parse_kdoc_module(mod_name, read_text(kf["full"]))
@@ -156,14 +189,14 @@ def _collect_api_mods(sources: list) -> list:
                 })
     return api_mods
 
-def _write_track(cfg: dict, tdir: str, track_ctx: dict, extra_css: str):
+def _write_track(cfg: dict, tdir: str, assets_dir: str, track_ctx: dict, site_css: str):
     track_name = str(track_ctx["name"])
     is_latest = track_ctx["is_latest"]
     nav_groups = track_ctx["nav"]
     pages = track_ctx["pages"]
     idx_json = str(track_ctx["idx_json"])
-    _ensure_dir(tdir)
-    _copy_dir_assets(str(cfg["assetsDir"]), path_join(tdir, "assets"))
+    ensure_dir(tdir)
+    _copy_dir_assets(assets_dir, path_join(tdir, "assets"))
     write_text(path_join(tdir, "search_index.json"), idx_json)
     n = pages.length()
     i = 0
@@ -183,31 +216,43 @@ def _write_track(cfg: dict, tdir: str, track_ctx: dict, extra_css: str):
             "track": track_name,
             "is_latest": is_latest
         }
-        html = render_page_shell(cfg, page_ctx, nav_groups, extra_css)
+        html = render_page_shell(cfg, page_ctx, nav_groups, site_css)
         route = str(p["route"])
         if route == "":
             write_text(path_join(tdir, "index.html"), html)
         else:
             sub = path_join(tdir, route)
-            _ensure_dir(sub)
+            ensure_dir(sub)
             write_text(path_join(sub, "index.html"), html)
         i = i + 1
 
 def _write_seo_root(cfg: dict, out_root: str, track: str, pages: list, all_versions: list):
-    base = str(cfg["baseUrl"])
-    while base.length() > 0 and base[base.length() - 1 : base.length()] == "/":
-        base = base[0 : base.length() - 1]
+    base = strip_trailing_slash(str(cfg["baseUrl"]))
+    path_prefix = extract_url_path_prefix(base)
     canon_root = (base + "/latest/") if base != "" else "latest/"
     site_name = esc_html(str(cfg["name"]))
-    redir = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">" + favicon_link_tag() + "<meta http-equiv=\"refresh\" content=\"0; url=latest/\"><link rel=\"canonical\" href=\"" + esc_html(canon_root) + "\"><title>" + site_name + "</title></head><body><a href=\"latest/\">Continue to latest documentation</a></body></html>"
-    not_found = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">" + favicon_link_tag() + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Page Not Found &mdash; " + site_name + "</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;font-family:system-ui,sans-serif;background:#0a0c10;color:#e6edf3;text-align:center;padding:24px}a{color:#14b8a6;font-weight:600}</style></head><body><div><h1>404 &mdash; Page Not Found</h1><p>This documentation route moved or does not exist.</p><p><a href=\"" + esc_html(canon_root) + "\">Return to Latest Documentation &rarr;</a></p></div></body></html>"
+    redir = (
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">" + favicon_link_tag()
+        + "<meta http-equiv=\"refresh\" content=\"0; url=latest/\"><link rel=\"canonical\" href=\""
+        + esc_html(canon_root) + "\"><title>" + site_name
+        + "</title></head><body><a href=\"latest/\">Continue to latest documentation</a></body></html>"
+    )
+    not_found = (
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">" + favicon_link_tag()
+        + "<meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>Page Not Found &mdash; "
+        + site_name + "</title><style>body{margin:0;min-height:100vh;display:flex;align-items:center;"
+        + "justify-content:center;font-family:system-ui,sans-serif;background:#0a0c10;color:#e6edf3;"
+        + "text-align:center;padding:24px}a{color:#14b8a6;font-weight:600}</style></head><body><div>"
+        + "<h1>404 &mdash; Page Not Found</h1><p>This documentation route moved or does not exist.</p>"
+        + "<p><a href=\"" + esc_html(canon_root) + "\">Return to Latest Documentation &rarr;</a></p></div></body></html>"
+    )
 
     write_text(path_join(out_root, "index.html"), redir)
     write_text(path_join(out_root, "404.html"), not_found)
     write_text(path_join(out_root, ".nojekyll"), "")
     write_text(path_join(out_root, "versions.json"), json_encode({"latest": "latest", "current": track, "versions": all_versions}))
 
-    robots = "User-agent: *\nAllow: /latest/\nDisallow: /v*/\n"
+    robots = "User-agent: *\nAllow: " + path_prefix + "/latest/\nDisallow: " + path_prefix + "/v*/\n"
     if base != "":
         robots = robots + "Sitemap: " + base + "/sitemap.xml\n"
     write_text(path_join(out_root, "robots.txt"), robots)
@@ -225,23 +270,31 @@ def _write_seo_root(cfg: dict, out_root: str, track: str, pages: list, all_versi
 ## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
 ## @returns Build summary dictionary with counts of guides, API modules, search entries, and output path.
 def build_docs_site(cfg: dict) -> dict:
+    cfg_dir = str(cfg["configDir"]) if cfg.contains("configDir") else "."
     out_root = str(cfg["outDir"])
     track = normalize_version_track(str(cfg["version"]), str(cfg["versionGranularity"]))
     update_latest = cfg["updateLatest"]
     site_desc = str(cfg["description"])
-    _ensure_dir(out_root)
+    ensure_dir(out_root)
 
     all_versions = _merge_versions(out_root, track, update_latest)
     cfg["versions"] = all_versions
 
     extra_css = ""
-    if str(cfg["customCssPath"]) != "" and exists(str(cfg["customCssPath"])):
-        extra_css = read_text(str(cfg["customCssPath"]))
+    css_cfg = str(cfg["customCssPath"]).strip()
+    if css_cfg != "":
+        css_path = _resolve_cfg_rel(cfg_dir, css_cfg)
+        if exists(css_path):
+            extra_css = read_text(css_path)
+    site_css = build_site_css(cfg, extra_css)
 
-    guides = _collect_guides(str(cfg["docsDir"]), site_desc)
-    api_mods = _collect_api_mods(cfg["sources"])
+    docs_dir = _resolve_cfg_rel(cfg_dir, str(cfg["docsDir"]))
+    assets_dir = _resolve_cfg_rel(cfg_dir, str(cfg["assetsDir"]))
+    guides = _collect_guides(docs_dir, site_desc)
+    api_mods = _collect_api_mods(cfg["sources"], cfg_dir)
 
-    home_md = read_text("README.md") if exists("README.md") else ("# " + str(cfg["name"]) + "\n\n" + site_desc)
+    readme_path = _resolve_cfg_rel(cfg_dir, "README.md")
+    home_md = read_text(readme_path) if exists(readme_path) else ("# " + str(cfg["name"]) + "\n\n" + site_desc)
     home_page = {
         "title": "Overview",
         "route": "",
@@ -269,19 +322,47 @@ def build_docs_site(cfg: dict) -> dict:
             pages.append(m)
             search_idx.append({"title": m["module"], "kind": "module", "url": m["route"], "summary": m["summary"]})
             for cls in m["classes"]:
-                search_idx.append({"title": m["module"] + "." + cls["name"], "kind": "class", "url": m["route"] + "#class-" + cls["name"], "summary": cls["doc"]["summary"]})
+                search_idx.append({
+                    "title": m["module"] + "." + cls["name"],
+                    "kind": "class",
+                    "url": m["route"] + "#class-" + cls["name"],
+                    "summary": cls["doc"]["summary"]
+                })
             for fn in m["functions"]:
-                search_idx.append({"title": m["module"] + "." + fn["name"] + "()", "kind": "function", "url": m["route"] + "#fn-" + fn["name"], "summary": fn["doc"]["summary"]})
+                search_idx.append({
+                    "title": m["module"] + "." + fn["name"] + "()",
+                    "kind": "function",
+                    "url": m["route"] + "#fn-" + fn["name"],
+                    "summary": fn["doc"]["summary"]
+                })
         nav_groups.append({"label": "API Reference", "items": a_items})
 
     idx_json = json_encode(search_idx)
     ver_dir = path_join(out_root, track)
     if track == "latest":
-        _write_track(cfg, ver_dir, {"name": "latest", "is_latest": true, "nav": nav_groups, "pages": pages, "idx_json": idx_json}, extra_css)
+        _write_track(
+            cfg, ver_dir, assets_dir,
+            {"name": "latest", "is_latest": true, "nav": nav_groups, "pages": pages, "idx_json": idx_json},
+            site_css
+        )
     else:
-        _write_track(cfg, ver_dir, {"name": track, "is_latest": false, "nav": nav_groups, "pages": pages, "idx_json": idx_json}, extra_css)
+        _write_track(
+            cfg, ver_dir, assets_dir,
+            {"name": track, "is_latest": false, "nav": nav_groups, "pages": pages, "idx_json": idx_json},
+            site_css
+        )
         if update_latest:
-            _write_track(cfg, path_join(out_root, "latest"), {"name": "latest", "is_latest": true, "nav": nav_groups, "pages": pages, "idx_json": idx_json}, extra_css)
+            _write_track(
+                cfg, path_join(out_root, "latest"), assets_dir,
+                {"name": "latest", "is_latest": true, "nav": nav_groups, "pages": pages, "idx_json": idx_json},
+                site_css
+            )
 
     _write_seo_root(cfg, out_root, track, pages, all_versions)
-    return {"guides": guides.length(), "modules": api_mods.length(), "indexed": search_idx.length(), "out": ver_dir, "versions": all_versions}
+    return {
+        "guides": guides.length(),
+        "modules": api_mods.length(),
+        "indexed": search_idx.length(),
+        "out": ver_dir,
+        "versions": all_versions
+    }
