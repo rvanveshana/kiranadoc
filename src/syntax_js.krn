@@ -6,12 +6,36 @@ from kirana.json import encode as json_encode
 def _js_str(val: str) -> str:
     return json_encode(val).replace("</", "<\\/")
 
-## Builds the compact inline JavaScript powering syntax highlighting, DOM-safe `Ctrl+K` search,
-## mobile navigation drawer, dark/light theme toggle, live version switcher, and strict Mermaid v11.
+## Builds the inline client-side `<script>` bundle for search, theme, syntax, versions, and Mermaid.
+##
+## Encodes `depth_prefix` and `track` via RFC 8259 JSON serialization with `</` escaped to `<\/`
+## so arbitrary strings can never break out of the enclosing `<script>` tag. All dynamic search
+## hits and `versions.json` dropdown entries are built exclusively with `document.createElement()`
+## and `textContent` (never `innerHTML`), and every search URL passes through client-side
+## `safeHref()` scheme filtering. When `has_mermaid` is `true`, appends a lazy ES module `<script>`
+## importing Mermaid v11 from jsDelivr with `securityLevel: 'strict'`.
+##
 ## @param depth_prefix: Relative path prefix to the current version track root (`""` or `"../../"`).
-## @param track: Current version track label (e.g. `"latest"` or `"v0.1"`).
-## @param has_mermaid: Whether the page contains at least one `.mermaid` diagram block.
-## @returns Inline `<script>` HTML block string.
+## @param track: Active version track identifier (for example `"latest"` or `"v0.1"`).
+## @param has_mermaid: When `true`, appends the Mermaid v11 strict-mode initialization module.
+## @returns One or two `<script>` HTML elements ready to place before `</body>`.
+## @note Pages without a `mermaid` fenced code block omit the external CDN script completely.
+## @see render_page_shell()
+## @example Rendering scripts for a standard documentation guide without diagrams
+## ```kirana
+## scripts = render_client_scripts("../../", "latest", false)
+## # Emits search, syntax highlighter, theme toggle, and version switcher (no Mermaid CDN tag)
+## ```
+## @example Rendering scripts for a home page containing Mermaid flowcharts
+## ```kirana
+## scripts = render_client_scripts("", "v0.1", true)
+## # Includes mermaid@11 ESM import with securityLevel:'strict'
+## ```
+## @example Verifying safe script escaping for unusual track names
+## ```kirana
+## scripts = render_client_scripts("../../", "v1.0", false)
+## assert_true(scripts.find("createElement('option')") >= 0)
+## ```
 def render_client_scripts(depth_prefix: str, track: str, has_mermaid: bool) -> str:
     dp_lit = _js_str(depth_prefix)
     tr_lit = _js_str(track)

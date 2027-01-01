@@ -13,14 +13,38 @@ _RE_RET = compile(r"^@returns?\s*:?\s*(.*)$")
 _RE_RAISE = compile(r"^@raises?\s+([^\s:]+)\s*:\s*(.*)$")
 _RE_DEP = compile(r"^@deprecated\s*:?\s*(.*)$")
 _RE_SINCE = compile(r"^@since\s*:?\s*(.*)$")
+_RE_NOTE = compile(r"^@note\s*:?\s*(.*)$")
+_RE_WARN = compile(r"^@warning\s*:?\s*(.*)$")
+_RE_SEE = compile(r"^@see\s*:?\s*(.*)$")
 _RE_CLASS = compile(r"^(?:class|roopa|ರೂಪ)\s+([^\s(:]+)(?:\(([^)]*)\))?\s*:")
 _RE_TOP_DEF = compile(r"^(?:async\s+)?(?:def|kriya|ಕ್ರಿಯೆ)\s+([^\s(]+)\s*\(")
 _RE_METHOD_DEF = compile(r"^    (?:async\s+)?(?:def|kriya|ಕ್ರಿಯೆ)\s+([^\s(]+)\s*\(")
 
-## Finds the first index of single-character delimiter `target` at bracket depth 0 outside strings.
-## @param s: Input signature or parameter fragment.
+## Finds the first occurrence of single-character delimiter `target` at bracket depth 0 outside strings.
+##
+## Tracks nested `(...)`, `[...]`, `{...}` delimiters and single- or double-quoted string literals
+## (including backslash escapes) so delimiters inside generic types (such as `dict[str, int]`) or
+## default string values (such as `"a:b"`) are skipped.
+##
+## @param s: Input signature or single-parameter fragment to scan.
 ## @param target: Single-character delimiter such as `":"` or `"="`.
-## @returns Zero-based index of `target`, or `-1` if not found at top level.
+## @returns Zero-based index of the first top-level `target`, or `-1` if none exists.
+## @see split_sig_args()
+## @example Splitting a parameter annotation from its default value
+## ```kirana
+## idx = split_top_level("sep: str = \"=\"", "=")
+## # idx == 9 (skips the '=' inside the quoted string)
+## ```
+## @example Finding the type separator in a generic parameter
+## ```kirana
+## idx = split_top_level("mapping: dict[str, int]", ":")
+## # idx == 7
+## ```
+## @example Returning -1 when the delimiter only appears inside brackets or quotes
+## ```kirana
+## idx = split_top_level("items: list[tuple[int, str]]", "=")
+## # -1
+## ```
 def split_top_level(s: str, target: str) -> int:
     depth = 0
     in_quote = ""
@@ -49,9 +73,25 @@ def split_top_level(s: str, target: str) -> int:
         i = i + 1
     return -1
 
-## Splits a comma-separated parameter list while respecting `[...]`, `(...)`, `{...}`, and quotes.
-## @param raw_args: Raw parameter substring inside `def name(...)`.
-## @returns List of trimmed argument strings.
+## Splits a comma-separated parameter list while preserving nested brackets and quoted literals.
+##
+## Splits `raw_args` only on commas at bracket depth 0 outside quoted strings, trimming each
+## resulting parameter segment and dropping empty entries (including trailing commas).
+##
+## @param raw_args: Raw parameter substring extracted from inside `def name(...)`.
+## @returns List of trimmed parameter declaration strings (`[]` for empty or whitespace input).
+## @see split_top_level()
+## @see parse_kdoc_module()
+## @example Splitting parameters with nested generics and string defaults
+## ```kirana
+## args = split_sig_args("items: list[tuple[int, str]], sep: str = \",\", opts: dict[str, int] = {}")
+## # ["items: list[tuple[int, str]]", "sep: str = \",\"", "opts: dict[str, int] = {}"]
+## ```
+## @example Handling empty signatures and trailing commas
+## ```kirana
+## assert_eq(split_sig_args("   "), [])
+## assert_eq(split_sig_args("a: int, b: str,"), ["a: int", "b: str"])
+## ```
 def split_sig_args(raw_args: str) -> list:
     t = raw_args.strip()
     if t == "":
@@ -231,10 +271,14 @@ def _parse_doc_block(doc_lines: list) -> dict:
     params = []
     returns = ""
     raises = []
+    notes = []
+    warnings = []
+    see_also = []
     deprecated = ""
     since = ""
     examples = []
     in_example = false
+    cur_ex_title = ""
     cur_ex = []
 
     for raw in doc_lines:
@@ -247,14 +291,18 @@ def _parse_doc_block(doc_lines: list) -> dict:
 
         if starts_with(t, "@example"):
             if in_example and cur_ex.length() > 0:
-                examples.append("\n".join(cur_ex))
+                examples.append({"title": cur_ex_title, "body": "\n".join(cur_ex)})
                 cur_ex = []
             in_example = true
+            rest_ex = t[8 : t.length()].strip()
+            if starts_with(rest_ex, ":"):
+                rest_ex = rest_ex[1 : rest_ex.length()].strip()
+            cur_ex_title = rest_ex
             continue
         if in_example:
             if starts_with(t, "@"):
                 if cur_ex.length() > 0:
-                    examples.append("\n".join(cur_ex))
+                    examples.append({"title": cur_ex_title, "body": "\n".join(cur_ex)})
                     cur_ex = []
                 in_example = false
             else:
@@ -281,24 +329,71 @@ def _parse_doc_block(doc_lines: list) -> dict:
         if ms != none:
             since = ms.group(1)
             continue
+        mn = _RE_NOTE.match(t, 0)
+        if mn != none:
+            notes.append(mn.group(1))
+            continue
+        mw = _RE_WARN.match(t, 0)
+        if mw != none:
+            warnings.append(mw.group(1))
+            continue
+        msee = _RE_SEE.match(t, 0)
+        if msee != none:
+            see_also.append(msee.group(1))
+            continue
         summary.append(txt)
 
     if in_example and cur_ex.length() > 0:
-        examples.append("\n".join(cur_ex))
+        examples.append({"title": cur_ex_title, "body": "\n".join(cur_ex)})
     return {
         "summary": "\n".join(summary).strip(),
         "params": params,
         "returns": returns,
         "raises": raises,
+        "notes": notes,
+        "warnings": warnings,
+        "see": see_also,
         "deprecated": deprecated,
         "since": since,
         "examples": examples
     }
 
-## Parses a single `.krn` source string into a structured API module descriptor.
-## @param mod_name: Dotted module name (e.g. `kirana.regex`).
-## @param source: Full UTF-8 source text of the module.
-## @returns Dictionary containing `module`, `doc`, `classes`, and `functions`.
+## Parses a single `.krn` source file into a structured KEP-002 API module descriptor.
+##
+## Extracts the leading module `##` header docblock (skipping an optional `# kirana:` pragma on
+## line 1), public top-level classes, public class methods (plus `__init__`, `__enter__`,
+## `__exit__`, and `__str__`), and public top-level functions. Recognizes English (`class`/`def`),
+## Kannada romanized (`roopa`/`kriya`), and Kannada Unicode (`ರೂಪ`/`ಕ್ರಿಯೆ`) declarations,
+## multi-line balanced signatures, `@decorator` lines between `##` comments and declarations, and
+## all KEP-002 tags (`@param`, `@returns`, `@raises`, `@since`, `@deprecated`, `@note`, `@warning`,
+## `@see`, and named or unnamed `@example` blocks).
+##
+## @param mod_name: Dotted module name used in API headings and routes (for example `"kirana.regex"`).
+## @param source: Full UTF-8 source text of the `.krn` file (CRLF and LF line endings supported).
+## @returns Dictionary with keys `module` (`str`), `doc` (`dict`), `classes` (`list`), and
+##   `functions` (`list`).
+## @note Symbols whose names start with `_` are excluded as private, except the four lifecycle
+##   dunder methods (`__init__`, `__enter__`, `__exit__`, `__str__`).
+## @see render_api_module_html()
+## @see split_sig_args()
+## @example Parsing an English module with a class and function
+## ```kirana
+## src = "# kirana: language=en\n## Vector helpers.\n\n## Scales x.\n## @param x: Value.\ndef scale(x: float) -> float:\n    return x\n"
+## mod = parse_kdoc_module("math.vec", src)
+## # mod["functions"][0]["name"] == "scale"
+## ```
+## @example Parsing a Kannada Unicode module
+## ```kirana
+## kn_src = "# kirana: language=knu\n## ಗಣಿತ.\n\n## ಲೆಕ್ಕ.\nರೂಪ ಗಣಕ:\n    ## ಮೊತ್ತ.\n    ಕ್ರಿಯೆ ಕೂಡಿಸು(ಅ: int, ಬ: int) -> int:\n        return ಅ + ಬ\n"
+## mod = parse_kdoc_module("ganita", kn_src)
+## # mod["classes"][0]["name"] == "ಗಣಕ"
+## ```
+## @example Parsing multi-line signatures with named example blocks
+## ```kirana
+## multi = "## Joins paths.\n## @param a: Base.\n## @param b: Child.\n## @example Basic join\n## ```kirana\n## join(\"a\", \"b\")\n## ```\ndef join(\n    a: str,\n    b: str = \"\"\n) -> str:\n    return a\n"
+## mod = parse_kdoc_module("io.path", multi)
+## # mod["functions"][0]["doc"]["examples"][0]["title"] == "Basic join"
+## ```
 def parse_kdoc_module(mod_name: str, source: str) -> dict:
     lines = source.replace("\r\n", "\n").split("\n")
     mod_doc_lines = []

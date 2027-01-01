@@ -5,10 +5,34 @@ from kirana.path import exists, read_text, dirname
 from kirana.json import decode as json_decode
 from utils import clean_json_escapes, is_valid_hex_color
 
-## Normalizes a semantic version tag into a Major.Minor documentation track (e.g., `v0.6.2` -> `v0.6`).
-## @param ver: Raw version string or Git tag name.
-## @param granularity: `"minor"` (default, avoids patch bloat) or `"patch"` (exact tag).
-## @returns Normalized version directory name (`latest` or `vX.Y`).
+## Normalizes a semantic version tag or branch name into a documentation track directory name.
+##
+## Empty strings and the branch names `"main"`, `"master"`, and `"latest"` always map to
+## `"latest"`. When `granularity` is `"minor"` (the default), tags prefixed with `v` containing
+## at least `MAJOR.MINOR` components (such as `"v0.6.2"` or `"v1.4.0-rc1"`) are collapsed to
+## `"vMAJOR.MINOR"` so patch releases update one directory in place. When `granularity` is
+## `"patch"`, the trimmed version string is returned unchanged.
+##
+## @param ver: Raw version string, Git tag name, or branch identifier.
+## @param granularity: Track mode — `"minor"` (collapses patch segments) or `"patch"` (exact tag).
+## @returns Normalized track directory name (`"latest"`, `"vX.Y"`, or exact tag string).
+## @note Non-`v`-prefixed tags (such as `"2025.01"`) are returned verbatim in both modes.
+## @see load_doc_config()
+## @example Minor track normalization for semantic release tags
+## ```kirana
+## track = normalize_version_track("v1.4.3", "minor")
+## # "v1.4"
+## ```
+## @example Preserving exact patch snapshots
+## ```kirana
+## exact = normalize_version_track("v1.4.3", "patch")
+## # "v1.4.3"
+## ```
+## @example Branch names and empty values map to latest
+## ```kirana
+## assert_eq(normalize_version_track("main"), "latest")
+## assert_eq(normalize_version_track(""), "latest")
+## ```
 def normalize_version_track(ver: str, granularity: str = "minor") -> str:
     v = ver.strip()
     if v == "" or v == "main" or v == "master" or v == "latest":
@@ -21,8 +45,27 @@ def normalize_version_track(ver: str, granularity: str = "minor") -> str:
             return "v" + parts[0] + "." + parts[1]
     return v
 
-## Returns the neutral default KiranaDoc site, theme, SEO, and versioning configuration.
-## @returns Default configuration dictionary with no hardcoded personal or sponsor branding.
+## Returns a fresh dictionary populated with neutral default KiranaDoc settings.
+##
+## All personal author fields, sponsor settings, repository URLs, and custom HTML hooks default
+## to empty strings or empty collections so generated sites never leak third-party branding.
+##
+## @returns Default configuration dictionary ready to be merged with `kiranadoc.json`.
+## @note Mutating the returned dictionary does not affect subsequent calls; each call allocates
+##   a new dictionary.
+## @see load_doc_config()
+## @example Starting a language-agnostic Markdown site in code
+## ```kirana
+## cfg = default_doc_config()
+## cfg["name"] = "Acme Docs"
+## cfg["sources"] = []
+## ```
+## @example Inspecting default output and asset paths
+## ```kirana
+## cfg = default_doc_config()
+## print(cfg["docsDir"], cfg["assetsDir"], cfg["outDir"])
+## # docs docs/assets site
+## ```
 def default_doc_config() -> dict:
     return {
         "name": "Kirana Project",
@@ -50,9 +93,34 @@ def default_doc_config() -> dict:
         "sponsors": {}
     }
 
-## Loads `kiranadoc.json` merged onto defaults, recording `configDir` and validating theme colors.
-## @param cfg_path: Path to `kiranadoc.json`.
-## @returns Effective configuration dictionary.
+## Loads `kiranadoc.json`, merges recognized keys onto defaults, and validates theme hex colors.
+##
+## Records the parent directory of `cfg_path` in `cfg["configDir"]` so relative paths (`docsDir`,
+## `assetsDir`, `sources`, `customCssPath`, and `README.md`) resolve relative to the config file
+## rather than the caller's working directory. Strips any leading UTF-8 BOM before decoding JSON
+## and unescapes JSON Unicode escapes (`\u0026`, `\u003c`, `\u003e`, `\u0027`, `\"`) in text fields.
+##
+## @param cfg_path: Filesystem path to `kiranadoc.json`. Pass `""` or a missing path to use defaults.
+## @returns Effective configuration dictionary with validated `accent` and `accentDark` hex colors.
+## @warning Invalid JSON syntax or non-hex `accent`/`accentDark` strings print a warning to stdout
+##   and fall back to safe defaults (`#14b8a6` / `#0d9488`) rather than aborting the build.
+## @see default_doc_config()
+## @see is_valid_hex_color()
+## @example Loading a project configuration from the current directory
+## ```kirana
+## cfg = load_doc_config("kiranadoc.json")
+## print(cfg["name"], cfg["outDir"])
+## ```
+## @example Loading a configuration located in another directory
+## ```kirana
+## cfg = load_doc_config("packages/sdk/kiranadoc.json")
+## # cfg["configDir"] == "packages/sdk"
+## ```
+## @example Falling back gracefully when the config file does not exist
+## ```kirana
+## cfg = load_doc_config("nonexistent.json")
+## # Returns neutral defaults with accent == "#14b8a6"
+## ```
 def load_doc_config(cfg_path: str = "kiranadoc.json") -> dict:
     cfg = default_doc_config()
     if cfg_path == "":
@@ -100,17 +168,54 @@ def load_doc_config(cfg_path: str = "kiranadoc.json") -> dict:
         cfg["accentDark"] = "#0d9488"
     return cfg
 
-## Returns the formatted CLI usage string for `kiranadoc`.
-## @returns Single-line CLI usage help text.
+## Returns the single-line CLI usage synopsis printed by `--help` and CLI error handlers.
+##
+## @returns Formatted usage text listing every supported `kiranadoc` flag.
+## @see parse_cli_args()
+## @example Printing usage help in a custom wrapper
+## ```kirana
+## print(cli_usage_text())
+## ```
+## @example Verifying supported options in tests
+## ```kirana
+## help_str = cli_usage_text()
+## assert_true(help_str.find("--no-latest") >= 0)
+## ```
 def cli_usage_text() -> str:
     return (
         "Usage: kiranadoc [--config kiranadoc.json] [--out site] "
         + "[--version v0.1] [--track minor|patch] [--no-latest] [--help]"
     )
 
-## Parses `argv()` tokens starting at index `0`, rejecting unknown flags and missing flag values.
-## @param args: List of CLI argument strings returned by `kirana.sys.argv()`.
-## @returns Dictionary with `ok`, `help`, `error`, `config`, `out`, `version`, `track`, and `no_latest`.
+## Parses raw `argv()` tokens starting at index `0` into validated CLI option overrides.
+##
+## In KiranaLang, `kirana.sys.argv()` omits the executable path and begins directly with the first
+## user argument at index `0`. Stops immediately when `--help` / `-h` is encountered or when an
+## unknown option, missing flag argument, or invalid `--track` value is found.
+##
+## @param args: List of CLI token strings returned by `kirana.sys.argv()`.
+## @returns Dictionary containing `ok` (`bool`), `help` (`bool`), `error` (`str`), `config` (`str`),
+##   `out` (`str`), `version` (`str`), `track` (`str`), and `no_latest` (`bool`).
+## @note When `ok` is `false`, `error` contains a human-readable diagnostic message suitable for
+##   printing directly to the terminal.
+## @see cli_usage_text()
+## @example Parsing a full release build invocation
+## ```kirana
+## p = parse_cli_args(["--config", "kiranadoc.json", "--version", "v1.2.0", "--out", "public"])
+## # p["ok"] == true, p["version"] == "v1.2.0", p["out"] == "public"
+## ```
+## @example Handling help requests
+## ```kirana
+## p = parse_cli_args(["-h"])
+## # p["ok"] == true, p["help"] == true
+## ```
+## @example Detecting invalid flags and missing values
+## ```kirana
+## bad = parse_cli_args(["--track", "major"])
+## # bad["ok"] == false, bad["error"] explains expected 'minor' or 'patch'
+## missing = parse_cli_args(["--out"])
+## # missing["ok"] == false, missing["error"] == "Missing value for option '--out'"
+## ```
 def parse_cli_args(args: list) -> dict:
     res = {
         "ok": true,
