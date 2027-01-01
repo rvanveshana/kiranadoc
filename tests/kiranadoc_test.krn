@@ -151,6 +151,101 @@ def _t_kdoc_multiline_decorators_kannada_and_since():
     assert_true(res["html"].find("Since v0.2.0") >= 0)
     assert_true(res["html"].find("list[str]") >= 0)
 
+def _t_sectioned_docs_rich_kdoc_and_breadcrumbs():
+    src = (
+        "# kirana: language=en\n"
+        + "## Payment utilities.\n\n"
+        + "## Charges a customer card.\n"
+        + "## @param cents: Amount in minor currency units.\n"
+        + "## @returns Receipt dictionary.\n"
+        + "## @raises ValueError: When cents is non-positive.\n"
+        + "## @note Always idempotent when retried with the same key.\n"
+        + "## @warning Never log raw card numbers.\n"
+        + "## @see refund()\n"
+        + "## @example Standard charge\n"
+        + "## ```kirana\n"
+        + "## charge(500)\n"
+        + "## ```\n"
+        + "## @example Handling invalid amounts\n"
+        + "## ```kirana\n"
+        + "## charge(0)\n"
+        + "## ```\n"
+        + "def charge(cents: int) -> dict:\n"
+        + "    return {\"cents\": cents}\n\n"
+        + "## Refunds a charge.\n"
+        + "def refund(id: str) -> bool:\n"
+        + "    return true\n"
+    )
+    mod = parse_kdoc_module("pay.core", src)
+    fn0 = mod["functions"][0]
+    assert_eq(fn0["doc"]["notes"].length(), 1)
+    assert_eq(fn0["doc"]["warnings"].length(), 1)
+    assert_eq(fn0["doc"]["see"].length(), 1)
+    assert_eq(fn0["doc"]["examples"].length(), 2)
+    assert_eq(fn0["doc"]["examples"][0]["title"], "Standard charge")
+    assert_eq(fn0["doc"]["examples"][1]["title"], "Handling invalid amounts")
+
+    rendered = render_api_module_html(mod)
+    assert_true(rendered["html"].find("api-index") >= 0)
+    assert_true(rendered["html"].find("Example &mdash; Standard charge") >= 0)
+    assert_true(rendered["html"].find("Example &mdash; Handling invalid amounts") >= 0)
+    assert_true(rendered["html"].find("Always idempotent") >= 0)
+    assert_true(rendered["html"].find("Never log raw card numbers") >= 0)
+    assert_true(rendered["html"].find("See also:") >= 0)
+    assert_eq(resolve_href("../how-to/deploy.md#pages", "../../"), "../../guides/how-to-deploy/#pages")
+    assert_eq(resolve_href("../README.md", "../../"), "../../")
+
+    root = "site_preview/_test_diataxis"
+    ensure_dir(path_join(root, "docs/tutorials"))
+    ensure_dir(path_join(root, "docs/how-to"))
+    ensure_dir(path_join(root, "docs/topics"))
+    ensure_dir(path_join(root, "docs/reference"))
+    write_text(path_join(root, "README.md"), "# Demo Hub\n\nDiataxis verification.\n")
+    write_text(path_join(root, "docs/tutorials/01-start.md"), "# Build Your First App\n\nStep-by-step tutorial.\n")
+    write_text(path_join(root, "docs/how-to/deploy.md"), "# How to Deploy\n\nProduction checklist.\n")
+    write_text(path_join(root, "docs/topics/design.md"), "# Architecture Overview\n\nHow internals work.\n")
+    write_text(path_join(root, "docs/reference/cli.md"), "# CLI Reference\n\nAll command flags.\n")
+
+    cfg = default_doc_config()
+    cfg["name"] = "Demo Hub"
+    cfg["version"] = "latest"
+    cfg["configDir"] = root
+    cfg["docsDir"] = "docs"
+    cfg["assetsDir"] = "docs/assets"
+    cfg["sources"] = []
+    cfg["outDir"] = path_join(root, "out")
+    res = build_docs_site(cfg)
+    assert_eq(res["guides"], 4)
+    tut_html = read_text(path_join(root, "out/latest/guides/tutorials-01-start/index.html"))
+    assert_true(tut_html.find("<h3>Tutorials</h3>") >= 0)
+    assert_true(tut_html.find("<h3>How-to Guides</h3>") >= 0)
+    assert_true(tut_html.find("<h3>Topic Guides</h3>") >= 0)
+    assert_true(tut_html.find("<h3>Reference</h3>") >= 0)
+    assert_true(tut_html.find("Build Your First App") >= 0)
+    assert_true(tut_html.find("class=\"breadcrumb\"") >= 0)
+    assert_true(tut_html.find("kd_sidebar_scroll") >= 0)
+    assert_true(tut_html.find("display:inline-block") >= 0)
+
+    flat_root = "site_preview/_test_flat_order"
+    ensure_dir(path_join(flat_root, "docs"))
+    write_text(path_join(flat_root, "README.md"), "# Flat Docs\n\nFlat sidebar order check.\n")
+    write_text(path_join(flat_root, "docs/deployment.md"), "# Deployment\n\nDeploy guide.\n")
+    write_text(path_join(flat_root, "docs/customization.md"), "# Customization\n\nTheme guide.\n")
+    write_text(path_join(flat_root, "docs/getting-started.md"), "# Getting Started\n\nFirst guide.\n")
+    fcfg = default_doc_config()
+    fcfg["name"] = "Flat Docs"
+    fcfg["version"] = "latest"
+    fcfg["configDir"] = flat_root
+    fcfg["docsDir"] = "docs"
+    fcfg["sources"] = []
+    fcfg["outDir"] = path_join(flat_root, "out")
+    build_docs_site(fcfg)
+    fhome = read_text(path_join(flat_root, "out/latest/index.html"))
+    idx_gs = fhome.find("guides/getting-started/")
+    idx_cu = fhome.find("guides/customization/")
+    idx_dp = fhome.find("guides/deployment/")
+    assert_true(idx_gs > 0 and idx_cu > idx_gs and idx_dp > idx_cu)
+
 def _t_markdown_edge_cases_and_unicode_slugs():
     assert_eq(heading_slug("ಕನ್ನಡ ಮಾರ್ಗದರ್ಶಿ"), "ಕನ್ನಡ-ಮಾರ್ಗದರ್ಶಿ")
     assert_eq(resolve_href("docs/getting-started.md#cli-usage", "../../"), "../../guides/getting-started/#cli-usage")
@@ -314,6 +409,7 @@ def main():
     s.test("CLI args start at argv[0] and reject unknown/incomplete flags", _t_cli_args_parsing)
     s.test("XSS, URL schemes, hex accent, Mermaid strict & JSON-LD escaping", _t_xss_and_url_sanitization)
     s.test("KDoc multi-line defs, decorators, @since & Kannada kn/knu keywords", _t_kdoc_multiline_decorators_kannada_and_since)
+    s.test("sectioned guide navigation, H1 titles, named @example, @note/@warning/@see & breadcrumbs", _t_sectioned_docs_rich_kdoc_and_breadcrumbs)
     s.test("Markdown EOF fence, table rows, #fragment links, callouts & Unicode slugs", _t_markdown_edge_cases_and_unicode_slugs)
     s.test("neutral defaults, customFooterHtml, rotateSeconds & logoDark swap", _t_config_defaults_sponsors_theme_swap_and_footer)
     s.test("end-to-end build_docs_site with binary assets, versions & robots prefix", _t_e2e_build_docs_site_assets_versions_and_robots)

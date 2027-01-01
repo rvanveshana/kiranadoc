@@ -5,7 +5,35 @@ from kirana.sys import argv
 from config import load_doc_config, parse_cli_args, cli_usage_text
 from builder import build_docs_site
 
-## CLI entrypoint supporting `kiranadoc [--config kiranadoc.json] [--out site] [--version v0.1] [--track minor|patch] [--no-latest] [--help]`.
+## Runs the `kiranadoc` CLI, loading configuration, applying flag overrides, and building the site.
+##
+## Parses process arguments via `parse_cli_args(argv())`. Prints usage help and exits cleanly
+## when `--help` or `-h` is passed; raises a `"CLIError: ..."` string on unknown flags, missing
+## flag values, or invalid `--track` modes. On success, prints a single-line build summary
+## reporting guide count, API module count, search index size, and output directory.
+##
+## @returns `none` after writing the static site or displaying usage text.
+## @raises CLIError: Raised when CLI argument parsing fails validation.
+## @note CLI flags (`--out`, `--version`, `--track`, `--no-latest`) take precedence over values
+##   loaded from `kiranadoc.json`.
+## @see parse_cli_args()
+## @see load_doc_config()
+## @see build_docs_site()
+## @example Building a site from the default kiranadoc.json
+## ```kirana
+## # Equivalent to running: kiranadoc
+## main()
+## ```
+## @example Building a tagged release track from the command line
+## ```kirana
+## # Invoke the compiled native binary or interpreter:
+## # kiranadoc --config kiranadoc.json --version v0.4.2 --out site
+## # Output: KiranaDoc OK | guides=14 | api_modules=11 | search_items=82 | out=site/v0.4
+## ```
+## @example Patching an archived release without updating latest
+## ```kirana
+## # kiranadoc --config kiranadoc.json --version v0.3.1 --track patch --no-latest --out site
+## ```
 def main():
     parsed = parse_cli_args(argv())
     if parsed["help"]:

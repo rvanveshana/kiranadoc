@@ -8,23 +8,69 @@ from kirana.regex import compile
 
 _RE_HEX_COLOR = compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})$")
 
-## Checks whether string `s` begins with `prefix`.
+## Checks whether `s` begins with the exact substring `prefix`.
+##
+## Performs a bounds-checked slice comparison without raising on short strings. An empty `prefix`
+## always matches any string (including `""`).
+##
 ## @param s: Source string to inspect.
-## @param prefix: Leading substring to test.
+## @param prefix: Leading substring to test against `s`.
 ## @returns `true` if `s` starts with `prefix`, otherwise `false`.
+## @see ends_with()
+## @example Matching URL schemes
+## ```kirana
+## is_https = starts_with("https://example.com", "https://")
+## # true
+## ```
+## @example Handling empty or longer prefixes safely
+## ```kirana
+## assert_eq(starts_with("hi", "hello"), false)
+## assert_eq(starts_with("hi", ""), true)
+## ```
 def starts_with(s: str, prefix: str) -> bool:
     return s.length() >= prefix.length() and s[0 : prefix.length()] == prefix
 
-## Checks whether string `s` ends with `suffix`.
+## Checks whether `s` ends with the exact substring `suffix`.
+##
+## Safe when `suffix` is longer than `s` (returns `false`) or empty (returns `true`).
+##
 ## @param s: Source string to inspect.
-## @param suffix: Trailing substring to test.
+## @param suffix: Trailing substring to test against `s`.
 ## @returns `true` if `s` ends with `suffix`, otherwise `false`.
+## @see starts_with()
+## @example Filtering Markdown and KiranaLang source filenames
+## ```kirana
+## is_md = ends_with("docs/cli.md", ".md")
+## is_krn = ends_with("src/main.krn", ".krn")
+## ```
+## @example Case-sensitive matching and short strings
+## ```kirana
+## assert_eq(ends_with("README.MD", ".md"), false)
+## assert_eq(ends_with("a", ".krn"), false)
+## ```
 def ends_with(s: str, suffix: str) -> bool:
     return s.length() >= suffix.length() and s[s.length() - suffix.length() : s.length()] == suffix
 
-## Escapes HTML special characters (`&`, `<`, `>`, `"`, `'`) safely for text and attributes.
+## Escapes HTML metacharacters (`&`, `<`, `>`, `"`, `'`) into character entity references.
+##
+## Escapes `&` first so existing entities are never double-mutated mid-pass. Suitable for both
+## HTML element text content and single- or double-quoted HTML attribute values.
+##
 ## @param s: Raw unescaped string.
-## @returns HTML-escaped string safe for element bodies and quoted attributes.
+## @returns HTML-escaped string safe to interpolate into HTML text nodes and quoted attributes.
+## @note Do not pass already-escaped HTML strings into `esc_html()`, as `&amp;` will be escaped
+##   again into `&amp;amp;`.
+## @see sanitize_href()
+## @example Escaping user-supplied heading text
+## ```kirana
+## safe = esc_html("List<T> & Map\"s")
+## # "List&lt;T&gt; &amp; Map&quot;s"
+## ```
+## @example Neutralizing script injection in attributes
+## ```kirana
+## attr = esc_html("'><script>alert(1)</script>")
+## # "&#39;&gt;&lt;script&gt;alert(1)&lt;/script&gt;"
+## ```
 def esc_html(s: str) -> str:
     return (
         s.replace("&", "&amp;")
@@ -34,9 +80,25 @@ def esc_html(s: str) -> str:
         .replace("'", "&#39;")
     )
 
-## Unescapes common JSON Unicode escape sequences (`\u0026`, `\u003c`, `\u003e`, `\u0027`, `\"`).
+## Decodes literal JSON Unicode escape sequences commonly emitted by serializers.
+##
+## Replaces `\u0026`, `\u003c`, `\u003e`, `\u0027`, and `\"` with their plain ASCII equivalents
+## (`&`, `<`, `>`, `'`, `"`). Used when normalizing text fields loaded from `kiranadoc.json`
+## prior to HTML escaping.
+##
 ## @param s: Raw string decoded from JSON configuration.
-## @returns Normalized plain string.
+## @returns Plain string with HTML-safe JSON Unicode escapes normalized.
+## @see load_doc_config()
+## @example Normalizing ampersands in sponsor taglines
+## ```kirana
+## text = clean_json_escapes("Tools \\u0026 AI Research")
+## # "Tools & AI Research"
+## ```
+## @example Normalizing angle brackets and quotes
+## ```kirana
+## text = clean_json_escapes("\\u003cKirana\\u003e \\u0027v1\\u0027")
+## # "<Kirana> 'v1'"
+## ```
 def clean_json_escapes(s: str) -> str:
     return (
         s.replace("\\u0026", "&")
@@ -58,9 +120,29 @@ def _compact_scheme_probe(raw: str) -> str:
         i = i + 1
     return "".join(out)
 
-## Sanitizes an anchor `href` URL, blocking dangerous schemes (`javascript:`, `vbscript:`, `data:`).
-## @param href: Raw hyperlink destination string.
-## @returns Trimmed URL if safe, or `"#"` if a disallowed scheme is detected.
+## Sanitizes a hyperlink `href` value by blocking executable URI schemes.
+##
+## Strips ASCII control characters and whitespace when probing the scheme prefix so obfuscated
+## payloads like `"  JaVa\tScRiPt:alert(1)"` are caught alongside plain `javascript:`,
+## `vbscript:`, and `data:` URIs. Safe relative paths, `#fragments`, `mailto:`, `http://`, and
+## `https://` URLs are returned trimmed.
+##
+## @param href: Raw hyperlink destination string from Markdown or configuration.
+## @returns Trimmed URL if safe, `""` if empty, or `"#"` when a blocked scheme is detected.
+## @warning This function does not HTML-escape the returned string; always wrap the result in
+##   `esc_html()` before placing it into an HTML attribute.
+## @see sanitize_img_src()
+## @example Allowing standard web and relative links
+## ```kirana
+## assert_eq(sanitize_href("https://example.com/docs"), "https://example.com/docs")
+## assert_eq(sanitize_href("../reference/cli.md#flags"), "../reference/cli.md#flags")
+## ```
+## @example Blocking dangerous and obfuscated schemes
+## ```kirana
+## assert_eq(sanitize_href("javascript:alert(1)"), "#")
+## assert_eq(sanitize_href("  JaVaScRiPt:void(0)"), "#")
+## assert_eq(sanitize_href("data:text/html,<script>x</script>"), "#")
+## ```
 def sanitize_href(href: str) -> str:
     h = href.strip()
     if h == "":
@@ -70,9 +152,26 @@ def sanitize_href(href: str) -> str:
         return "#"
     return h
 
-## Sanitizes an image `src` URL, allowing `http(s)`, relative paths, and raster/SVG `data:image/` URIs.
-## @param src: Raw image source string.
-## @returns Trimmed source if safe, or `""` if blocked.
+## Sanitizes an image `src` URL, allowing safe raster/SVG data URIs while blocking scripts.
+##
+## Permits `http://`, `https://`, root-relative, and relative paths, plus `data:image/` URIs
+## explicitly matching PNG, JPEG/JPG, WebP, GIF, or SVG (`data:image/svg+xml;` or `,`). Blocks
+## `javascript:`, `vbscript:`, and non-image `data:` payloads (such as `data:text/html,...`).
+##
+## @param src: Raw image source string from Markdown or sponsor configuration.
+## @returns Trimmed safe image source string, or `""` when empty or rejected.
+## @see sanitize_href()
+## @see resolve_img()
+## @example Allowing local assets and PNG data URIs
+## ```kirana
+## assert_eq(sanitize_img_src("assets/arch.png"), "assets/arch.png")
+## ok = sanitize_img_src("data:image/png;base64,iVBORw0KGgo=")
+## ```
+## @example Rejecting script and HTML data URIs
+## ```kirana
+## assert_eq(sanitize_img_src("javascript:alert(1)"), "")
+## assert_eq(sanitize_img_src("data:text/html,<svg onload=alert(1)>"), "")
+## ```
 def sanitize_img_src(src: str) -> str:
     s = src.strip()
     if s == "":
@@ -93,25 +192,78 @@ def sanitize_img_src(src: str) -> str:
         return s if ok_img else ""
     return s
 
-## Validates whether `color` is a strict CSS hex color (`#RGB`, `#RGBA`, `#RRGGBB`, or `#RRGGBBAA`).
-## @param color: Candidate color string from configuration.
-## @returns `true` if `color` matches a valid CSS hex color literal.
+## Validates that `color` is a strict CSS hexadecimal color literal.
+##
+## Accepts 3-, 4-, 6-, or 8-digit hex colors preceded by `#` (`#RGB`, `#RGBA`, `#RRGGBB`,
+## `#RRGGBBAA`) after trimming surrounding whitespace. Rejects named colors, `rgb(...)`,
+## semicolons, braces, and any trailing CSS injection characters.
+##
+## @param color: Candidate color string from `kiranadoc.json`.
+## @returns `true` if `color` matches a strict CSS hex literal, otherwise `false`.
+## @see render_theme_css()
+## @example Accepting standard hex color lengths
+## ```kirana
+## assert_eq(is_valid_hex_color("#14b8a6"), true)
+## assert_eq(is_valid_hex_color("#fff"), true)
+## assert_eq(is_valid_hex_color("#14b8a680"), true)
+## ```
+## @example Rejecting CSS injection attempts and non-hex strings
+## ```kirana
+## assert_eq(is_valid_hex_color("#14b8a6;} body{display:none}"), false)
+## assert_eq(is_valid_hex_color("teal"), false)
+## ```
 def is_valid_hex_color(color: str) -> bool:
     c = color.strip()
     return _RE_HEX_COLOR.full_match(c) != none
 
-## Strips any trailing forward slashes (`/`) from `url`.
-## @param url: URL or path string.
-## @returns String with trailing `/` characters removed.
+## Trims surrounding whitespace and removes all trailing forward slashes (`/`) from `url`.
+##
+## Used to normalize `baseUrl` and `repoUrl` values before concatenating fixed route suffixes
+## such as `/latest/`, `/sitemap.xml`, or `/blob/main/CONTRIBUTING.md`.
+##
+## @param url: URL or path string to normalize.
+## @returns Trimmed string with zero trailing `/` characters (returns `""` for `"/"` or `""`).
+## @see extract_url_path_prefix()
+## @example Normalizing site base URLs
+## ```kirana
+## base = strip_trailing_slash("https://org.github.io/kiranadoc///")
+## # "https://org.github.io/kiranadoc"
+## ```
+## @example Handling already-clean or empty strings
+## ```kirana
+## assert_eq(strip_trailing_slash("https://docs.example.com"), "https://docs.example.com")
+## assert_eq(strip_trailing_slash("   "), "")
+## ```
 def strip_trailing_slash(url: str) -> str:
     out = url.strip()
     while out.length() > 0 and out[out.length() - 1 : out.length()] == "/":
         out = out[0 : out.length() - 1]
     return out
 
-## Extracts the URL pathname prefix from `base_url` (e.g., `"https://org.github.io/repo"` -> `"/repo"`).
-## @param base_url: Full site base URL from `kiranadoc.json`.
-## @returns Leading-slash path prefix without trailing slash, or `""` for root domains/empty URLs.
+## Extracts the URL pathname prefix from a site `baseUrl` for subpath-aware `robots.txt` rules.
+##
+## For full origins with a project subpath (such as GitHub Pages project sites), returns the
+## leading-slash subpath without a trailing slash. For root domains or empty strings, returns `""`.
+## Bare path inputs without a scheme are normalized with a leading `/`.
+##
+## @param base_url: Full site base URL or path prefix from `kiranadoc.json`.
+## @returns Leading-slash path prefix (e.g. `"/kiranadoc"`) or `""` for root domains.
+## @see strip_trailing_slash()
+## @example Extracting a GitHub Pages project subpath
+## ```kirana
+## prefix = extract_url_path_prefix("https://rvanveshana.github.io/kiranadoc/")
+## # "/kiranadoc"
+## ```
+## @example Returning empty string for custom root domains
+## ```kirana
+## prefix = extract_url_path_prefix("https://docs.example.com")
+## # ""
+## ```
+## @example Handling nested subpaths
+## ```kirana
+## prefix = extract_url_path_prefix("https://example.com/open-source/kiranadoc")
+## # "/open-source/kiranadoc"
+## ```
 def extract_url_path_prefix(base_url: str) -> str:
     b = strip_trailing_slash(base_url)
     if b == "":
@@ -138,9 +290,24 @@ def _str_gt(a: str, b: str) -> bool:
         i = i + 1
     return na > nb
 
-## Returns a new lexicographically sorted copy of a list of strings for deterministic builds.
-## @param items: Unsorted list of strings.
-## @returns New list of strings sorted in ascending codepoint order.
+## Returns a new list of strings sorted lexicographically in ascending byte/codepoint order.
+##
+## Does not mutate `items`. Used across directory walks and version discovery so generated sidebar
+## navigation, sitemaps, and search indexes are deterministic across Linux, macOS, and Windows
+## filesystems.
+##
+## @param items: Unsorted list of strings (non-string elements are coerced via `str()`).
+## @returns New list containing all elements sorted in deterministic ascending order.
+## @example Sorting directory entries deterministically
+## ```kirana
+## ordered = sort_strings(["reference", "how-to", "tutorials", "topics"])
+## # ["how-to", "reference", "topics", "tutorials"]
+## ```
+## @example Sorting numbered tutorial filenames
+## ```kirana
+## ordered = sort_strings(["02-api.md", "01-intro.md"])
+## # ["01-intro.md", "02-api.md"]
+## ```
 def sort_strings(items: list) -> list:
     out = []
     for it in items:
@@ -156,9 +323,25 @@ def sort_strings(items: list) -> list:
         out[pos] = s
     return out
 
-## Checks whether a filesystem path is absolute on Windows (`C:\...`, `C:/...`, `\\...`) or POSIX (`/...`).
-## @param p: Path string to inspect.
-## @returns `true` if `p` is an absolute path.
+## Reports whether filesystem path `p` is absolute on POSIX or Windows.
+##
+## Recognizes POSIX root paths (`/...`), Windows UNC or root-backslash paths (`\\...`), and
+## Windows drive-qualified paths (`C:\...` or `C:/...`). Relative paths and empty strings return
+## `false`.
+##
+## @param p: Filesystem path string to inspect.
+## @returns `true` if `p` is an absolute path, otherwise `false`.
+## @example Checking POSIX and Windows absolute paths
+## ```kirana
+## assert_eq(is_abs_path("/tmp/site"), true)
+## assert_eq(is_abs_path("C:\\projects\\docs"), true)
+## assert_eq(is_abs_path("D:/out/site"), true)
+## ```
+## @example Distinguishing relative paths and empty inputs
+## ```kirana
+## assert_eq(is_abs_path("docs/assets"), false)
+## assert_eq(is_abs_path(""), false)
+## ```
 def is_abs_path(p: str) -> bool:
     if p == "":
         return false

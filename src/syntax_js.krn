@@ -6,12 +6,36 @@ from kirana.json import encode as json_encode
 def _js_str(val: str) -> str:
     return json_encode(val).replace("</", "<\\/")
 
-## Builds the compact inline JavaScript powering syntax highlighting, DOM-safe `Ctrl+K` search,
-## mobile navigation drawer, dark/light theme toggle, live version switcher, and strict Mermaid v11.
+## Builds the inline client-side `<script>` bundle for search, theme, syntax, versions, and Mermaid.
+##
+## Encodes `depth_prefix` and `track` via RFC 8259 JSON serialization with `</` escaped to `<\/`
+## so arbitrary strings can never break out of the enclosing `<script>` tag. All dynamic search
+## hits and `versions.json` dropdown entries are built exclusively with `document.createElement()`
+## and `textContent` (never `innerHTML`), and every search URL passes through client-side
+## `safeHref()` scheme filtering. When `has_mermaid` is `true`, appends a lazy ES module `<script>`
+## importing Mermaid v11 from jsDelivr with `securityLevel: 'strict'`.
+##
 ## @param depth_prefix: Relative path prefix to the current version track root (`""` or `"../../"`).
-## @param track: Current version track label (e.g. `"latest"` or `"v0.1"`).
-## @param has_mermaid: Whether the page contains at least one `.mermaid` diagram block.
-## @returns Inline `<script>` HTML block string.
+## @param track: Active version track identifier (for example `"latest"` or `"v0.1"`).
+## @param has_mermaid: When `true`, appends the Mermaid v11 strict-mode initialization module.
+## @returns One or two `<script>` HTML elements ready to place before `</body>`.
+## @note Pages without a `mermaid` fenced code block omit the external CDN script completely.
+## @see render_page_shell()
+## @example Rendering scripts for a standard documentation guide without diagrams
+## ```kirana
+## scripts = render_client_scripts("../../", "latest", false)
+## # Emits search, syntax highlighter, theme toggle, and version switcher (no Mermaid CDN tag)
+## ```
+## @example Rendering scripts for a home page containing Mermaid flowcharts
+## ```kirana
+## scripts = render_client_scripts("", "v0.1", true)
+## # Includes mermaid@11 ESM import with securityLevel:'strict'
+## ```
+## @example Verifying safe script escaping for unusual track names
+## ```kirana
+## scripts = render_client_scripts("../../", "v1.0", false)
+## assert_true(scripts.find("createElement('option')") >= 0)
+## ```
 def render_client_scripts(depth_prefix: str, track: str, has_mermaid: bool) -> str:
     dp_lit = _js_str(depth_prefix)
     tr_lit = _js_str(track)
@@ -64,10 +88,20 @@ def render_client_scripts(depth_prefix: str, track: str, has_mermaid: bool) -> s
         + "window.addEventListener('scroll',onScroll,{passive:true});onScroll();}"
         + "document.querySelectorAll('.ko-hero-tile,.ko-open-tile').forEach(c=>{c.addEventListener('mousemove',e=>{const r=c.getBoundingClientRect();const x=e.clientX-r.left,y=e.clientY-r.top;c.style.setProperty('--mx',x+'px');c.style.setProperty('--my',y+'px');if(c.classList.contains('ko-hero-tile')){const rx=((y/r.height)-.5)*-7,ry=((x/r.width)-.5)*7;c.style.transform='perspective(600px) rotateX('+rx.toFixed(1)+'deg) rotateY('+ry.toFixed(1)+'deg) translateY(-2px)';}});c.addEventListener('mouseleave',()=>{c.style.transform='';});});"
         + "document.querySelectorAll('.ko-rail').forEach(b=>{const slides=Array.from(b.querySelectorAll('.ko-rail-tile'));const dots=Array.from(b.querySelectorAll('.ko-rail-dot'));if(slides.length<2)return;"
-        + "let cur=0,paused=false;const show=n=>{cur=(n+slides.length)%slides.length;slides.forEach((s,i)=>s.classList.toggle('active',i===cur));dots.forEach((d,i)=>d.classList.toggle('active',i===cur));};"
-        + "dots.forEach(d=>d.addEventListener('click',()=>show(parseInt(d.getAttribute('data-kp-go')||'0',10))));"
-        + "b.addEventListener('mouseenter',()=>paused=true);b.addEventListener('mouseleave',()=>paused=false);"
-        + "setInterval(()=>{if(!paused)show(cur+1);},parseInt(b.getAttribute('data-kp-rot')||'6000',10));});"
+        + "const order=[];slides.forEach((s,i)=>{const w=Math.max(1,parseInt(s.getAttribute('data-kp-weight')||'1',10));for(let k=0;k<w;k++)order.push(i);});"
+        + "for(let i=order.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));const t=order[i];order[i]=order[j];order[j]=t;}"
+        + "let pos=0,paused=false;const showIdx=idx=>{slides.forEach((s,i)=>s.classList.toggle('active',i===idx));dots.forEach((d,i)=>d.classList.toggle('active',i===idx));};"
+        + "showIdx(order[0]);"
+        + "dots.forEach(d=>d.addEventListener('click',()=>{const target=parseInt(d.getAttribute('data-kp-go')||'0',10);const p=order.indexOf(target);if(p>=0)pos=p;showIdx(target);}));"
+        + "b.addEventListener('mouseenter',()=>{paused=true;});b.addEventListener('mouseleave',()=>{paused=false;});"
+        + "setInterval(()=>{if(paused)return;const prev=order[pos];let tries=0;do{pos=(pos+1)%order.length;tries++;}while(order[pos]===prev&&tries<order.length);showIdx(order[pos]);},parseInt(b.getAttribute('data-kp-rot')||'6000',10));});"
+        + "document.querySelectorAll('[data-kp-shuffle=\"tier\"]').forEach(g=>{const kids=Array.from(g.children);const fixed=kids.filter(el=>el.getAttribute('data-kp-pin')==='end');const pool=kids.filter(el=>el.getAttribute('data-kp-pin')!=='end');"
+        + "if(pool.length<2)return;for(let i=pool.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));const t=pool[i];pool[i]=pool[j];pool[j]=t;}pool.concat(fixed).forEach(el=>g.appendChild(el));});"
+        + "(function(){const sb=document.querySelector('aside.sidebar');if(!sb)return;const K='kd_sidebar_scroll';"
+        + "const saved=sessionStorage.getItem(K);if(saved!==null){sb.scrollTop=parseInt(saved,10)||0;}"
+        + "const act=sb.querySelector('a.active');if(act){const sr=sb.getBoundingClientRect();const ar=act.getBoundingClientRect();if(ar.top<sr.top||ar.bottom>sr.bottom){act.scrollIntoView({block:'center',behavior:'instant'});}}"
+        + "const save=()=>sessionStorage.setItem(K,String(sb.scrollTop));"
+        + "sb.addEventListener('scroll',save,{passive:true});sb.querySelectorAll('a').forEach(a=>a.addEventListener('click',save));})();"
         + "})();"
     )
     script_tag = "<script>" + js + "</script>"

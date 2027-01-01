@@ -14,10 +14,33 @@ _RE_FIG = compile(r"^!\[([^\]]*)\]\(([^)]+)\)$")
 _RE_CALLOUT = compile(r"^>\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\](?:\s+(.*))?$")
 _RE_SEP_CELL = compile(r"^:?-{1,}:?$")
 
-## Extracts the first plain-text paragraph from Markdown for page-specific SEO meta descriptions.
-## @param md: Markdown source string.
-## @param fallback: Fallback description if no suitable paragraph is found.
-## @returns Concise 160-character SEO description string.
+## Extracts the first plain-text summary paragraph from Markdown for SEO meta descriptions.
+##
+## Scans lines outside fenced code blocks, skipping blank lines, headings (`#`), images (`![`),
+## badge rows (`[![`), tables (`|`), horizontal rules (`---`), blockquotes/callouts (`>`), and
+## `**Author:**` metadata lines. Strips basic Markdown emphasis markers, requires at least 20
+## characters, and truncates strings longer than 158 characters to 155 characters plus `"..."`.
+##
+## @param md: Full Markdown document string.
+## @param fallback: Fallback description returned when no qualifying paragraph exists.
+## @returns Plain-text SEO summary string (at most 158 characters when extracted from `md`).
+## @see extract_title()
+## @example Extracting a guide summary paragraph
+## ```kirana
+## desc = extract_summary("# Setup\n\nInstall KiranaDoc and build your first site.", "Docs")
+## # "Install KiranaDoc and build your first site."
+## ```
+## @example Skipping badge rows and falling back on short documents
+## ```kirana
+## desc = extract_summary("# Title\n\n[![CI](badge.svg)](https://ci.example.com)\n\nShort.", "Default desc")
+## # "Default desc"
+## ```
+## @example Truncating long opening paragraphs for meta tags
+## ```kirana
+## long_md = "# Guide\n\n" + "KiranaDoc builds fast static documentation sites for every language " + "with versioned tracks, clean trailing-slash URLs, JSON-LD metadata, and strict Mermaid diagrams."
+## desc = extract_summary(long_md, "Docs")
+## # Truncated cleanly to 158 chars ending with "..."
+## ```
 def extract_summary(md: str, fallback: str) -> str:
     lines = md.replace("\r\n", "\n").split("\n")
     in_code = false
@@ -39,9 +62,70 @@ def extract_summary(md: str, fallback: str) -> str:
             return clean
     return fallback
 
-## Extracts H2 and H3 headings from a Markdown document with deduplicated anchor IDs.
-## @param md: Markdown document string.
-## @returns List of `{level, title, id}` dictionaries matching `render_markdown()` anchors.
+## Extracts the first top-level `# H1` heading outside fenced code blocks for page and sidebar titles.
+##
+## Ignores `# ` comments inside fenced code blocks (such as bash or KiranaLang snippets) and strips
+## backticks and emphasis markers (`**`, `*`) from the extracted heading text. Returns `fallback`
+## when the document contains no top-level `# ` heading.
+##
+## @param md: Full Markdown document string.
+## @param fallback: Fallback title (typically derived from the filename stem) if no `# H1` is found.
+## @returns Cleaned plain-text page title string.
+## @see extract_summary()
+## @see extract_toc()
+## @example Extracting a guide title with inline code formatting
+## ```kirana
+## title = extract_title("# CLI `kiranadoc` Reference\n\nFlags...", "Cli")
+## # "CLI kiranadoc Reference"
+## ```
+## @example Ignoring shell comments inside fenced code blocks
+## ```kirana
+## md = "```bash\n# not a title\n```\n\n# Real Guide Title\n"
+## title = extract_title(md, "Fallback")
+## # "Real Guide Title"
+## ```
+## @example Falling back when no H1 exists
+## ```kirana
+## title = extract_title("## Only an H2 heading\n\nBody text.", "Quick Start")
+## # "Quick Start"
+## ```
+def extract_title(md: str, fallback: str) -> str:
+    lines = md.replace("\r\n", "\n").split("\n")
+    in_code = false
+    for ln in lines:
+        t = ln.strip()
+        if starts_with(t, "```"):
+            in_code = not in_code
+            continue
+        if in_code:
+            continue
+        if starts_with(t, "# "):
+            clean = t[2 : t.length()].strip().replace("`", "").replace("**", "").replace("*", "")
+            if clean != "":
+                return clean
+    return fallback
+
+## Extracts all H2 (`## `) and H3 (`### `) headings from Markdown with deduplicated anchor IDs.
+##
+## Skips lines inside fenced code blocks and uses `unique_slug()` in document order so every
+## returned `id` matches the `id="..."` attribute emitted by `render_markdown()`.
+##
+## @param md: Full Markdown document string.
+## @returns List of dictionaries `{level: int, title: str, id: str}` for the right-hand TOC rail.
+## @see render_markdown()
+## @see unique_slug()
+## @example Building a table of contents for a multi-section guide
+## ```kirana
+## toc = extract_toc("# Guide\n\n## Install\n\n### Linux\n\n## Install\n")
+## # [{"level": 2, "title": "Install", "id": "install"},
+## #  {"level": 3, "title": "Linux", "id": "linux"},
+## #  {"level": 2, "title": "Install", "id": "install-2"}]
+## ```
+## @example Preserving Unicode headings and skipping code fences
+## ```kirana
+## toc = extract_toc("```kirana\n## comment\n```\n## ಕನ್ನಡ\n")
+## # [{"level": 2, "title": "ಕನ್ನಡ", "id": "ಕನ್ನಡ"}]
+## ```
 def extract_toc(md: str) -> list:
     lines = md.replace("\r\n", "\n").split("\n")
     toc = []
@@ -87,10 +171,34 @@ def _render_code_block(code_lang: str, code_buf: list) -> str:
         + "<pre><code class=\"language-" + esc_html(lbl) + "\">" + esc_html(code_body) + "</code></pre></div>"
     )
 
-## Renders GitHub-Flavored Markdown into semantic HTML with Mermaid, callouts, figures, and anchors.
-## @param md: Markdown document string.
-## @param depth_prefix: Relative path prefix to the current track root (e.g. `""` or `"../../"`).
-## @returns Rendered HTML fragment string.
+## Renders GitHub-Flavored Markdown into semantic HTML with Mermaid, callouts, tables, and anchors.
+##
+## Supports fenced code blocks with language labels and copy buttons (flushing unclosed fences at
+## EOF safely), `mermaid` diagram cards, GitHub admonitions (`NOTE`, `TIP`, `IMPORTANT`, `WARNING`,
+## `CAUTION`) with inline and multi-line bodies, GFM tables with strict separator-row validation
+## (so cells containing `---` are never dropped), unordered/ordered lists, `<figure>` image blocks,
+## badge rows, blockquotes, horizontal rules, and deduplicated Unicode heading anchors.
+##
+## @param md: Markdown document string (CRLF or LF line endings).
+## @param depth_prefix: Relative path prefix to the current track root (`""` on Home, `"../../"` on guides/API).
+## @returns Rendered HTML fragment string ready for insertion into `<main>`.
+## @see extract_toc()
+## @see render_inline()
+## @example Rendering headings, callouts, and code blocks
+## ```kirana
+## md = "# Hello\n\n> [!TIP] Press Ctrl+K to search.\n\n```kirana\nprint(1)\n```\n"
+## html = render_markdown(md, "../../")
+## ```
+## @example Rendering a Mermaid flowchart and GFM table
+## ```kirana
+## md = "```mermaid\nflowchart LR\n  A --> B\n```\n\n| Key | Value |\n| :--- | :--- |\n| dash | a --- b |\n"
+## html = render_markdown(md, "")
+## ```
+## @example Handling unclosed code fences at EOF without dropping content
+## ```kirana
+## html = render_markdown("```bash\nkiranadoc --help", "")
+## # Flushes the code block cleanly at EOF
+## ```
 def render_markdown(md: str, depth_prefix: str = "") -> str:
     lines = md.replace("\r\n", "\n").split("\n")
     out = []

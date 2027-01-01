@@ -1,100 +1,79 @@
-# KiranaDoc — Zero-Dependency Native Static Documentation Generator
+# KiranaDoc
 
-Generate versioned, SEO-ready developer documentation and KEP-002 KDoc API references from Markdown and `.krn` sources in ~0.1 seconds with a single native binary.
+Zero-dependency native static documentation generator for Markdown guides and KiranaLang KEP-002 `##` KDoc API references, compiling versioned SEO-ready sites in ~0.1 seconds.
 
-[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-14b8a6.svg)](https://rvanveshana.github.io/kiranadoc/) [![Sponsor: RV Anveshana](https://img.shields.io/badge/sponsor-RV%20Anveshana-8b5cf6.svg)](https://rvanveshana.com) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE) [![Zero Runtime Deps](https://img.shields.io/badge/Runtime-Single%20Native%20Binary-10b981.svg)](docs/deployment-and-seo.md)
+[![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-14b8a6.svg)](https://rvanveshana.github.io/kiranadoc/) [![Sponsor: RV Anveshana](https://img.shields.io/badge/sponsor-RV%20Anveshana-8b5cf6.svg)](https://rvanveshana.com) [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/rvanveshana/kiranadoc/blob/main/LICENSE) [![Zero Runtime Deps](https://img.shields.io/badge/Runtime-Single%20Native%20Binary-10b981.svg)](docs/topics/architecture-and-pipeline.md)
 
-**KiranaDoc** compiles your `README.md`, `docs/**/*.md` guides, binary/SVG assets, and optional KiranaLang `##` KDoc source comments into a complete static documentation site—no Node.js, no Python virtualenvs, and no plugin matrices to maintain.
-
-It works out of the box for **any repository** (Python, Rust, Go, TypeScript, C/C++, Zig, or standalone product docs) by setting `"sources": []`, and automatically extracts structured API reference pages whenever KiranaLang (`.krn`) sources are configured.
+**KiranaDoc** compiles `README.md`, `docs/**/*.md` guides, binary/SVG assets, and optional KiranaLang (`.krn`) source files into a self-contained static HTML site—with no Node.js, no Python virtualenvs, and no plugin matrices. Set `"sources": []` to document any repository (Go, Rust, Python, TypeScript, C, Zig, or product docs), or point `"sources"` at `.krn` directories to extract structured KDoc API pages automatically.
 
 ---
 
-## Why KiranaDoc?
+## First Steps
 
-Most static documentation toolchains pull in hundreds of megabytes of dependencies just to convert Markdown into HTML. KiranaDoc ships as one self-contained executable built in KiranaLang.
-
-| Capability | KiranaDoc | Docusaurus | VitePress | MkDocs Material |
-| :--- | :---: | :---: | :---: | :---: |
-| **Typical build time** | **~0.1 s** | 20 – 60 s | 8 – 25 s | 4 – 15 s |
-| **CI runtime setup** | **1 native binary (0 deps)** | Node.js + npm packages | Node.js + Vite | Python + pip/venv |
-| **Language-agnostic Markdown sites** | **Built-in** (`"sources": []`) | Yes | Yes | Yes |
-| **Versioned tracks + live `versions.json`** | **Built-in** | Manual / complex | Manual | Requires `mike` |
-| **Clean trailing-slash URLs & technical SEO** | **Built-in** | Configurable | Configurable | Configurable |
-| **Instant `Ctrl+K` search & strict Mermaid v11** | **Built-in** | Plugins | Partial | Built-in / plugins |
-| **KEP-002 `##` KDoc API extraction (`.krn`)** | **Built-in (EN, KN, KNU)** | No | No | No |
-
----
-
-## Core Capabilities
-
-- **GFM Markdown Engine**: Renders tables with strict separator-row parsing, GitHub callouts (`[!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`, `[!CAUTION]`) including inline text, fenced code blocks with copy buttons, responsive `<figure>` captions, Mermaid v11 diagrams (`securityLevel: 'strict'`), Unicode/Kannada heading anchors with automatic duplicate-ID deduplication, and `#fragment`-preserving `.md` cross-link rewriting.
-- **Hardened Output by Default**: Escapes all dynamic DOM values safely (`textContent` / `createElement` in search and version dropdowns), blocks `javascript:`, `vbscript:`, and `data:` hyperlink schemes, validates hex accent colors before CSS emission, and serializes JSON-LD structured data cleanly via RFC 8259 encoding.
-- **First-Class KEP-002 `##` KDoc Extraction**: Parses module summaries, classes, inheritance, methods, functions, multi-line signatures, nested generic types, `@decorator` lines, `@param`, `@returns`, `@raises`, `@since`, `@deprecated`, and `@example` blocks—across English (`def`/`class`), Kannada romanized (`kriya`/`roopa`), and Kannada Unicode (`ಕ್ರಿಯೆ`/`ರೂಪ`) keywords.
-- **Deterministic Multi-Version Builds & Technical SEO**: Produces clean trailing-slash directories (`/latest/guides/<slug>/`), copies binary assets (`.png`, `.jpg`, `.webp`, `.woff2`, `.ico`, `.svg`) losslessly, merges archived minor tracks (`v0.1/`, `v0.2/`) into `versions.json`, marks old tracks `noindex, follow` with canonical pointers to `/latest/`, and emits subpath-aware `robots.txt`, `sitemap.xml`, `404.html`, `.nojekyll`, OpenGraph, Twitter Cards, and JSON-LD `TechArticle` metadata.
-
----
-
-## Quick Start
-
-### 1. Install or Build the Binary
-
-Download `kiranadoc-linux-x86_64.tar.gz` or `kiranadoc-windows-x86_64.zip` from [GitHub Releases](https://github.com/rvanveshana/kiranadoc/releases), or build locally from source:
+New to KiranaDoc? Start here to install the binary and build your first site in under two minutes:
 
 ```bash
-git clone https://github.com/rvanveshana/kiranadoc.git
-cd kiranadoc
-kirana test
-kirana build
-```
-
-### 2. Add `kiranadoc.json`
-
-Every project starts with a clean, neutral configuration (no hardcoded third-party branding). For a non-Kirana repository, set `"sources": []`:
-
-```json
-{
-  "name": "Acme SDK",
-  "version": "v1.0",
-  "versionGranularity": "minor",
-  "description": "Developer guides, integration tutorials, and reference docs for Acme SDK.",
-  "author": "Acme Engineering",
-  "repoUrl": "https://github.com/acme/sdk",
-  "baseUrl": "https://acme.github.io/sdk",
-  "docsDir": "docs",
-  "assetsDir": "docs/assets",
-  "sources": [],
-  "outDir": "site",
-  "accent": "#14b8a6"
-}
-```
-
-For KiranaLang packages, set `"sources": ["src"]` or `["lib"]` to auto-generate API reference pages from `##` KDoc comments.
-
-### 3. Build Your Site
-
-```bash
-# Show all supported CLI flags
+# 1. Verify the installed binary (or build from source with `kirana build`)
 kiranadoc --help
 
-# Build both the normalized minor track (v1.0/) and latest/
-kiranadoc --config kiranadoc.json --version v1.0.2 --out site
+# 2. Build a versioned static site from kiranadoc.json
+kiranadoc --config kiranadoc.json --version v0.1.0 --out site
 
-# Patch an archived release track without modifying latest/
-kiranadoc --config kiranadoc.json --version v0.9.4 --no-latest --out site
+# 3. Preview locally over HTTP (required for Ctrl+K search and versions.json)
+python3 -m http.server 8080 --directory site
 ```
+
+- **New site (any language)**: Follow [Build Your First Static Docs Site](docs/tutorials/01-first-site.md).
+- **KiranaLang package**: Follow [Documenting a KiranaLang Library with KDoc](docs/tutorials/02-documenting-kiranalang.md).
+- **Migrating existing docs**: See [Migrating from Docusaurus, VitePress, or MkDocs Material](docs/how-to/migrate-existing-docs.md).
 
 ---
 
-## Documentation Guides
+## Tutorials
 
-| Guide | What You Will Learn |
-| :--- | :--- |
-| [Getting Started](docs/getting-started.md) | Installation, directory layout, CLI reference, and local preview workflow |
-| [Customization & Configuration](docs/customization.md) | Full `kiranadoc.json` schema, custom CSS/head/footer HTML, dark/light logos, and opt-in sponsors |
-| [Deployment, Versioning & SEO](docs/deployment-and-seo.md) | GitHub Pages & Cloudflare Pages pipelines, `versions.json`, subpath `robots.txt`, `sitemap.xml`, and JSON-LD |
-| [KEP-002 KDoc Standard](docs/kdoc-standard.md) | Documenting KiranaLang modules in EN, KN, and KNU with `@param`, `@returns`, `@raises`, `@since`, and `@example` |
-| [Element Showcase & Style Guide](docs/showcase-and-elements.md) | Live visual reference for callouts, Mermaid diagrams, tables, code highlighting, and Unicode headings |
+Hands-on, step-by-step walkthroughs that build a complete working site from scratch:
+
+- [Build Your First Static Docs Site](docs/tutorials/01-first-site.md) — Install the binary, create `README.md`, guides, and `kiranadoc.json` with `"sources": []`, build version tracks, and preview locally.
+- [Documenting a KiranaLang Library with KDoc](docs/tutorials/02-documenting-kiranalang.md) — Write KEP-002 `##` docstrings (EN and Kannada), validate with `kiranalint --kdoc --strict`, and inspect the generated API reference.
+
+---
+
+## How-to Guides
+
+Task-focused recipes for organizing, branding, deploying, and migrating production documentation:
+
+- [Organizing Documentation with Diataxis Sections](docs/how-to/organize-diataxis-docs.md) — Structure `tutorials/`, `how-to/`, `topics/`, and `reference/` folders with automatic sidebar grouping, breadcrumbs, and fragment-safe cross-links.
+- [Customizing Themes, CSS, Headers, Footers & Sponsors](docs/how-to/customize-theme-and-branding.md) — Configure accent hex colors, `customCssPath` tokens, `customHeadHtml`, `customFooterHtml`, and opt-in sponsors with dark/light logo swapping.
+- [Deploying Versioned Docs to GitHub Pages](docs/how-to/deploy-github-pages.md) — Complete GitHub Actions workflow preserving archived `vX.Y/` tracks on `gh-pages` alongside `latest/`.
+- [Deploying to Cloudflare Pages](docs/how-to/deploy-cloudflare-pages.md) — Deploy via direct Git integration or GitHub Actions with Wrangler.
+- [Migrating from Docusaurus, VitePress, or MkDocs Material](docs/how-to/migrate-existing-docs.md) — Strip frontmatter, convert callouts, move static assets, and simplify CI.
+
+---
+
+## Topic Guides
+
+In-depth explanations of KiranaDoc's internals, versioning model, SEO behavior, and security guarantees:
+
+- [Architecture & Build Pipeline](docs/topics/architecture-and-pipeline.md) — Module map across all 11 `src/*.krn` files, single-pass CSS compilation, deterministic sorting, lossless binary asset copy, and search index generation.
+- [Versioning Lifecycle & Technical SEO](docs/topics/versioning-and-seo.md) — Minor vs patch tracks, `versions.json` merging, `noindex` + canonical rules on archived tracks, subpath-aware `robots.txt`, `sitemap.xml`, and JSON-LD `TechArticle`.
+- [Security Model & Output Hardening](docs/topics/security-model.md) — HTML escaping, obfuscation-resistant URL scheme filtering, CSS hex validation, `</style`/`</script` breakout protection, DOM-safe client JS, and strict Mermaid v11.
+
+---
+
+## Reference
+
+Exact specifications for every CLI option, JSON field, KDoc tag, and Markdown construct:
+
+- [CLI Reference (`kiranadoc`)](docs/reference/cli.md) — Every flag (`--config`, `--out`, `--version`, `--track`, `--no-latest`, `--help`), precedence, validation diagnostics, and exit codes.
+- [Configuration Reference (`kiranadoc.json`)](docs/reference/configuration.md) — Full schema, neutral defaults, `configDir` relative path resolution, and opt-in `sponsors` options.
+- [KEP-002 KDoc Syntax Reference (`##`)](docs/reference/kdoc-syntax.md) — All tags (`@param`, `@returns`, `@raises`, `@since`, `@deprecated`, `@note`, `@warning`, `@see`, named `@example`), EN/KN/KNU keywords, multi-line signatures, and decorators.
+- [Markdown Elements & Rendering Reference](docs/reference/markdown-elements.md) — GFM tables, all 5 GitHub callouts, Mermaid v11, syntax highlighting, figures, Unicode slugs, and `.md#fragment` link rewriting.
+
+---
+
+## API Reference
+
+KiranaDoc documents its own KiranaLang source modules automatically on the hosted site under **API Reference** in the left sidebar (`builder`, `config`, `html_theme`, `kdoc_parser`, `main`, `markdown`, `markdown_inline`, `sponsors`, `syntax_js`, `theme_css`, and `utils`).
 
 ---
 
@@ -104,4 +83,4 @@ kiranadoc --config kiranadoc.json --version v0.9.4 --no-latest --out site
 - **Author**: Ravikirana Byadarahalli
 - **Founding Sponsor**: **[RV Anveshana](https://rvanveshana.com)** — Open-Source Systems, Tooling & AI Research ([Corporate Sponsorship](https://rvanveshana.com/contact/))
 - **Community Support**: [Support via Razorpay (UPI / Card)](https://razorpay.me/@ravikiranabyadarahalli)
-- **License**: MIT · Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md).
+- **License**: MIT · Contributions are welcome — see [CONTRIBUTING.md](https://github.com/rvanveshana/kiranadoc/blob/main/CONTRIBUTING.md).

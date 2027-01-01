@@ -11,7 +11,7 @@ from utils import (
 )
 from config import normalize_version_track
 from kdoc_parser import parse_kdoc_module
-from markdown import render_markdown, extract_toc, extract_summary
+from markdown import render_markdown, extract_toc, extract_summary, extract_title
 from markdown_inline import heading_slug
 from html_theme import render_api_module_html, render_page_shell, favicon_link_tag, build_site_css
 
@@ -28,8 +28,23 @@ def _trim_dir_trail(path: str) -> str:
         p = p[0 : p.length() - 1]
     return p
 
-## Recursively ensures that `path` and all of its parent directories exist (POSIX & Windows safe).
-## @param path: Relative or absolute directory path (e.g. `"/tmp/site"` or `"C:\\out\\sub"`).
+## Recursively creates directory `path` and any missing parent directories on POSIX and Windows.
+##
+## Strips trailing `/` or `\` separators (while preserving Windows drive roots such as `C:\`) and
+## returns immediately when `path` is empty, `"."`, or already exists on disk.
+##
+## @param path: Relative or absolute directory path (for example `"site/latest/guides/cli"` or
+##   `"C:\\out\\site"`).
+## @returns `none` after ensuring the full directory chain exists.
+## @example Creating nested output directories safely
+## ```kirana
+## ensure_dir("site/latest/guides/tutorials-01-first-site")
+## ```
+## @example Handling trailing slashes and existing directories idempotently
+## ```kirana
+## ensure_dir("site/v0.1/")
+## ensure_dir("site/v0.1/")
+## ```
 def ensure_dir(path: str):
     p = _trim_dir_trail(path)
     if p == "" or p == "." or exists(p):
@@ -144,17 +159,80 @@ def _merge_versions(out_root: str, current_track: str, update_latest: bool) -> l
             print("Warning: failed to scan output directory '" + out_root + "': " + str(err))
     return vers
 
+def _section_label(sec_key: str) -> str:
+    k = sec_key.strip().lower()
+    if k == "tutorials" or k == "tutorial":
+        return "Tutorials"
+    if k == "how-to" or k == "howto" or k == "how-to-guides":
+        return "How-to Guides"
+    if k == "topics" or k == "topic" or k == "concepts":
+        return "Topic Guides"
+    if k == "reference" or k == "ref":
+        return "Reference"
+    if k == "examples" or k == "example":
+        return "Examples"
+    if k == "":
+        return "Documentation Guides"
+    return _pretty_title(sec_key)
+
+def _section_rank(sec_key: str) -> int:
+    k = sec_key.strip().lower()
+    if k == "tutorials" or k == "tutorial":
+        return 1
+    if k == "how-to" or k == "howto" or k == "how-to-guides":
+        return 2
+    if k == "topics" or k == "topic" or k == "concepts":
+        return 3
+    if k == "reference" or k == "ref":
+        return 4
+    if k == "examples" or k == "example":
+        return 5
+    if k == "":
+        return 6
+    return 7
+
+def _guide_priority(stem_name: str) -> int:
+    s = stem_name.strip().lower()
+    if s == "getting-started" or s == "quickstart" or s == "installation" or s == "overview" or s == "introduction":
+        return 1
+    if s.find("getting-started") == 0 or s.find("quickstart") == 0 or s.find("install") == 0:
+        return 2
+    return 3
+
+def _sort_guides_in_group(items: list) -> list:
+    out = []
+    for g in items:
+        pr = _guide_priority(str(g["stem"]))
+        pos = out.length()
+        while pos > 0 and _guide_priority(str(out[pos - 1]["stem"])) > pr:
+            pos = pos - 1
+        out.append({})
+        k = out.length() - 1
+        while k > pos:
+            out[k] = out[k - 1]
+            k = k - 1
+        out[pos] = g
+    return out
+
 def _collect_guides(docs_dir: str, site_desc: str) -> list:
     md_files = []
     _walk_ext(docs_dir, ".md", "", md_files)
     guides = []
     for mf in md_files:
-        rel_no_ext = mf["rel"][0 : mf["rel"].length() - 3]
+        rel_str = str(mf["rel"]).replace("\\", "/")
+        rel_no_ext = rel_str[0 : rel_str.length() - 3]
+        slash_idx = rel_str.find("/")
+        sec_key = rel_str[0 : slash_idx] if slash_idx >= 0 else ""
         slug = heading_slug(rel_no_ext)
         route = "guides/" + slug + "/"
         md_txt = read_text(mf["full"])
+        st = stem(mf["name"])
+        fallback_t = _pretty_title(st)
         guides.append({
-            "title": _pretty_title(stem(mf["name"])),
+            "title": extract_title(md_txt, fallback_t),
+            "stem": st,
+            "sectionKey": sec_key,
+            "section": _section_label(sec_key),
             "route": route,
             "depth": "../../",
             "summary": extract_summary(md_txt, site_desc),
@@ -162,6 +240,33 @@ def _collect_guides(docs_dir: str, site_desc: str) -> list:
             "toc": extract_toc(md_txt)
         })
     return guides
+
+def _group_guides_by_section(guides: list) -> list:
+    sec_keys = []
+    for g in guides:
+        sk = str(g["sectionKey"])
+        if not _list_has(sec_keys, sk):
+            sec_keys.append(sk)
+    ordered = []
+    for sk in sec_keys:
+        rk = _section_rank(sk)
+        pos = ordered.length()
+        while pos > 0 and _section_rank(ordered[pos - 1]) > rk:
+            pos = pos - 1
+        ordered.append("")
+        k = ordered.length() - 1
+        while k > pos:
+            ordered[k] = ordered[k - 1]
+            k = k - 1
+        ordered[pos] = sk
+    groups = []
+    for sk in ordered:
+        items = []
+        for g in guides:
+            if str(g["sectionKey"]) == sk:
+                items.append(g)
+        groups.append({"label": _section_label(sk), "guides": _sort_guides_in_group(items)})
+    return groups
 
 def _collect_api_mods(sources: list, cfg_dir: str) -> list:
     api_mods = []
@@ -179,6 +284,7 @@ def _collect_api_mods(sources: list, cfg_dir: str) -> list:
                 api_mods.append({
                     "module": mod_name,
                     "title": mod_name,
+                    "section": "API Reference",
                     "route": route,
                     "depth": "../../",
                     "summary": mod_sum,
@@ -206,6 +312,7 @@ def _write_track(cfg: dict, tdir: str, assets_dir: str, track_ctx: dict, site_cs
         next_p = pages[i + 1] if i + 1 < n else {"route": "__none__", "title": ""}
         page_ctx = {
             "title": p["title"],
+            "section": p["section"] if p.contains("section") else "",
             "route": p["route"],
             "depth": p["depth"],
             "summary": p["summary"],
@@ -266,9 +373,50 @@ def _write_seo_root(cfg: dict, out_root: str, track: str, pages: list, all_versi
     sm.append("</urlset>")
     write_text(path_join(out_root, "sitemap.xml"), "\n".join(sm))
 
-## Builds a trailing-slash versioned static HTML site from Markdown guides, assets, and `##` KDoc sources.
-## @param cfg: Loaded `kiranadoc.json` configuration dictionary.
-## @returns Build summary dictionary with counts of guides, API modules, search entries, and output path.
+## Builds a complete trailing-slash, versioned static documentation site from `cfg`.
+##
+## Executes the full KiranaDoc build pipeline in deterministic order:
+## 1. Normalizes `cfg["version"]` according to `cfg["versionGranularity"]` (`"minor"` or `"patch"`).
+## 2. Merges existing archived `vX.Y` directories and `versions.json` entries inside `outDir`.
+## 3. Compiles the site CSS once (`build_site_css()` + optional `customCssPath`).
+## 4. Recursively discovers `.md` guides in `docsDir` (grouping subfolders in Diataxis order:
+##    `Tutorials`, `How-to Guides`, `Topic Guides`, `Reference`, `Examples`) and `.krn` modules
+##    in `sources` using deterministic lexicographical sorting.
+## 5. Writes `<outDir>/<track>/` (and `<outDir>/latest/` when `updateLatest` is `true`), including
+##    lossless binary copies of `assetsDir` and `search_index.json`.
+## 6. Writes root SEO files: `index.html`, `404.html`, `.nojekyll`, `versions.json`, subpath-aware
+##    `robots.txt`, and `sitemap.xml` (listing `/latest/` URLs only).
+##
+## @param cfg: Configuration dictionary returned by `load_doc_config()` or `default_doc_config()`.
+## @returns Summary dictionary with `guides` (`int`), `modules` (`int`), `indexed` (`int`),
+##   `out` (`str` path to the built track directory), and `versions` (`list` of version strings).
+## @note All relative paths (`docsDir`, `assetsDir`, `sources`, `customCssPath`, and `README.md`)
+##   are resolved against `cfg["configDir"]` (default `"."`).
+## @see load_doc_config()
+## @see normalize_version_track()
+## @example Building a KiranaLang project with guides and KDoc API modules
+## ```kirana
+## cfg = load_doc_config("kiranadoc.json")
+## res = build_docs_site(cfg)
+## print(res["guides"], res["modules"], res["out"])
+## ```
+## @example Building a Markdown-only site for a non-Kirana repository
+## ```kirana
+## cfg = default_doc_config()
+## cfg["name"] = "Acme SDK"
+## cfg["sources"] = []
+## cfg["outDir"] = "public"
+## res = build_docs_site(cfg)
+## # res["modules"] == 0
+## ```
+## @example Patching an archived release track without modifying latest
+## ```kirana
+## cfg = load_doc_config("kiranadoc.json")
+## cfg["version"] = "v0.1.3"
+## cfg["updateLatest"] = false
+## res = build_docs_site(cfg)
+## # Updates site/v0.1/ while leaving site/latest/ untouched
+## ```
 def build_docs_site(cfg: dict) -> dict:
     cfg_dir = str(cfg["configDir"]) if cfg.contains("configDir") else "."
     out_root = str(cfg["outDir"])
@@ -308,12 +456,13 @@ def build_docs_site(cfg: dict) -> dict:
     search_idx = [{"title": str(cfg["name"]) + " Overview", "kind": "home", "url": "", "summary": site_desc}]
 
     if guides.length() > 0:
-        g_items = []
-        for g in guides:
-            g_items.append({"title": g["title"], "route": g["route"]})
-            pages.append(g)
-            search_idx.append({"title": g["title"], "kind": "guide", "url": g["route"], "summary": g["summary"]})
-        nav_groups.append({"label": "Documentation Guides", "items": g_items})
+        for grp in _group_guides_by_section(guides):
+            g_items = []
+            for g in grp["guides"]:
+                g_items.append({"title": g["title"], "route": g["route"]})
+                pages.append(g)
+                search_idx.append({"title": g["title"], "kind": grp["label"], "url": g["route"], "summary": g["summary"]})
+            nav_groups.append({"label": grp["label"], "items": g_items})
 
     if api_mods.length() > 0:
         a_items = []
@@ -328,6 +477,13 @@ def build_docs_site(cfg: dict) -> dict:
                     "url": m["route"] + "#class-" + cls["name"],
                     "summary": cls["doc"]["summary"]
                 })
+                for mth in cls["methods"]:
+                    search_idx.append({
+                        "title": m["module"] + "." + cls["name"] + "." + mth["name"] + "()",
+                        "kind": "method",
+                        "url": m["route"] + "#" + cls["name"] + "." + mth["name"],
+                        "summary": mth["doc"]["summary"]
+                    })
             for fn in m["functions"]:
                 search_idx.append({
                     "title": m["module"] + "." + fn["name"] + "()",

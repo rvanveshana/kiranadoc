@@ -23,9 +23,29 @@ def _is_slug_char(cp: int) -> bool:
         return false
     return true
 
-## Produces a URL-safe anchor slug preserving ASCII alphanumerics and Unicode/Kannada letters.
-## @param title: Plain heading text or file stem.
-## @returns Lowercase hyphen-separated slug (`"section"` if no slug characters remain).
+## Converts heading text or a relative file stem into a URL-safe lowercase anchor slug.
+##
+## Preserves lowercase ASCII letters, digits, and non-ASCII Unicode letters (including Kannada
+## script) while collapsing punctuation, path separators, and whitespace into single hyphens (`-`).
+## Strips leading and trailing hyphens and returns `"section"` when no slug characters remain.
+##
+## @param title: Plain heading text, module name, or relative Markdown path without `.md`.
+## @returns Non-empty hyphen-separated anchor slug string.
+## @see unique_slug()
+## @example Generating slugs for English and nested guide paths
+## ```kirana
+## assert_eq(heading_slug("CLI Reference & Flags"), "cli-reference-flags")
+## assert_eq(heading_slug("how-to/deploy-github-pages"), "how-to-deploy-github-pages")
+## ```
+## @example Preserving Kannada Unicode letters in heading anchors
+## ```kirana
+## slug = heading_slug("ಕನ್ನಡ ಮಾರ್ಗದರ್ಶಿ")
+## # "ಕನ್ನಡ-ಮಾರ್ಗದರ್ಶಿ"
+## ```
+## @example Falling back when input has only punctuation or whitespace
+## ```kirana
+## assert_eq(heading_slug("   ---   "), "section")
+## ```
 def heading_slug(title: str) -> str:
     low = title.strip().lower()
     out = []
@@ -45,10 +65,30 @@ def heading_slug(title: str) -> str:
         res = res[0 : res.length() - 1]
     return res if res != "" else "section"
 
-## Generates a deduplicated heading slug within a single document using `seen` counts.
+## Computes a document-unique heading slug, appending `-2`, `-3`, ... on collisions.
+##
+## Mutates `seen` in place so both `render_markdown()` and `extract_toc()` produce identical
+## anchor IDs when called with a fresh `{}` dictionary over the same Markdown document.
+##
 ## @param title: Heading text to slugify.
-## @param seen: Mutable dictionary tracking previously emitted slugs in the document.
-## @returns Unique slug string (e.g., `"overview"`, `"overview-2"`, `"overview-3"`).
+## @param seen: Mutable dictionary mapping emitted slugs to occurrence counts.
+## @returns Unique slug string guaranteed not to collide with earlier entries in `seen`.
+## @see heading_slug()
+## @see extract_toc()
+## @example Deduplicating repeated section headings
+## ```kirana
+## seen = {}
+## assert_eq(unique_slug("Setup", seen), "setup")
+## assert_eq(unique_slug("Setup", seen), "setup-2")
+## assert_eq(unique_slug("Setup", seen), "setup-3")
+## ```
+## @example Avoiding collision with an explicitly numbered heading
+## ```kirana
+## seen = {}
+## unique_slug("Setup", seen)      # "setup"
+## unique_slug("Setup 2", seen)    # "setup-2"
+## unique_slug("Setup", seen)      # "setup-3"
+## ```
 def unique_slug(title: str, seen: dict) -> str:
     base = heading_slug(title)
     if not seen.contains(base):
@@ -63,10 +103,34 @@ def unique_slug(title: str, seen: dict) -> str:
     seen[cand] = 1
     return cand
 
-## Resolves and sanitizes a Markdown hyperlink, rewriting internal `.md#frag` links to guide routes.
-## @param href: Raw hyperlink target from Markdown.
-## @param depth_prefix: Relative path prefix to the current track root (`""` or `"../../"`).
-## @returns Sanitized resolved `href` string (`"#"` for disallowed schemes).
+## Sanitizes a Markdown hyperlink and rewrites internal `.md` links to clean trailing-slash routes.
+##
+## First runs `sanitize_href()` to block `javascript:`, `vbscript:`, and `data:` schemes. Leaves
+## `http://`, `https://`, `mailto:`, and same-page `#fragment` links untouched. For local `.md`
+## paths (with or without `#fragment`), strips leading `./`, `../`, and `docs/` prefixes:
+## `README.md` resolves to the track home route, and any other `<path>.md#frag` resolves to
+## `<depth_prefix>guides/<heading_slug(path)>/#frag`.
+##
+## @param href: Raw hyperlink target captured from Markdown link syntax.
+## @param depth_prefix: Relative path prefix to the current track root (`""` on Home, `"../../"` on guides/API).
+## @returns Sanitized and rewritten `href` string (`"#"` for disallowed schemes).
+## @see sanitize_href()
+## @see heading_slug()
+## @example Rewriting cross-section Diataxis links with fragments
+## ```kirana
+## url = resolve_href("../how-to/deploy-github-pages.md#secrets", "../../")
+## # "../../guides/how-to-deploy-github-pages/#secrets"
+## ```
+## @example Rewriting README links back to the track home page
+## ```kirana
+## assert_eq(resolve_href("../README.md", "../../"), "../../")
+## assert_eq(resolve_href("README.md#quick-start", ""), "./#quick-start")
+## ```
+## @example Blocking unsafe schemes while preserving HTTPS URLs
+## ```kirana
+## assert_eq(resolve_href("javascript:alert(1)", "../../"), "#")
+## assert_eq(resolve_href("https://example.com", "../../"), "https://example.com")
+## ```
 def resolve_href(href: str, depth_prefix: str) -> str:
     h = sanitize_href(href)
     if h == "" or h == "#":
@@ -83,8 +147,11 @@ def resolve_href(href: str, depth_prefix: str) -> str:
 
     if ends_with(path_part.lower(), ".md"):
         clean = path_part.replace("\\", "/")
-        while starts_with(clean, "./"):
-            clean = clean[2 : clean.length()]
+        while starts_with(clean, "./") or starts_with(clean, "../"):
+            if starts_with(clean, "./"):
+                clean = clean[2 : clean.length()]
+            else:
+                clean = clean[3 : clean.length()]
         if clean.lower() == "readme.md":
             home = depth_prefix if depth_prefix != "" else "./"
             return home + frag
@@ -94,10 +161,26 @@ def resolve_href(href: str, depth_prefix: str) -> str:
         return depth_prefix + "guides/" + heading_slug(stem_part) + "/" + frag
     return h
 
-## Resolves and sanitizes a Markdown image `src` path against `depth_prefix`.
-## @param src: Raw image path or URL from Markdown.
-## @param depth_prefix: Relative path prefix to the current track root.
-## @returns Sanitized resolved image URL (or `""` if blocked).
+## Sanitizes a Markdown image `src` and rewrites local asset paths relative to `depth_prefix`.
+##
+## Preserves safe `http://`, `https://`, root-relative (`/...`), and allowed `data:image/...` URIs.
+## Strips leading `./`, `../`, and `docs/assets/` prefixes on local paths and ensures the result
+## points under `<depth_prefix>assets/...`. Returns `""` for blocked or empty inputs.
+##
+## @param src: Raw image path or URL from Markdown image syntax.
+## @param depth_prefix: Relative path prefix to the current track root (`""` or `"../../"`).
+## @returns Sanitized resolved image `src` string, or `""` when rejected.
+## @see sanitize_img_src()
+## @example Resolving local asset paths from guides and home pages
+## ```kirana
+## assert_eq(resolve_img("docs/assets/arch.png", "../../"), "../../assets/arch.png")
+## assert_eq(resolve_img("diagram.svg", ""), "assets/diagram.svg")
+## ```
+## @example Preserving remote URLs and rejecting dangerous schemes
+## ```kirana
+## assert_eq(resolve_img("https://cdn.example.com/img.webp", "../../"), "https://cdn.example.com/img.webp")
+## assert_eq(resolve_img("javascript:alert(1)", "../../"), "")
+## ```
 def resolve_img(src: str, depth_prefix: str) -> str:
     s = sanitize_img_src(src)
     if s == "":
@@ -116,10 +199,35 @@ def resolve_img(src: str, depth_prefix: str) -> str:
         return depth_prefix + clean
     return depth_prefix + "assets/" + clean
 
-## Renders inline Markdown (`code`, bold, italic, links, images, badges) into safe HTML.
-## @param raw: Inline Markdown text.
-## @param depth_prefix: Relative path prefix to current track root.
-## @returns Rendered inline HTML string.
+## Renders inline GitHub-Flavored Markdown into HTML with XSS escaping and link rewriting.
+##
+## Processes inline constructs in a token-protected order so syntax inside backticks is never
+## altered by emphasis or link regexes:
+## 1. Inline code spans (`` `...` ``) are HTML-escaped and replaced with placeholder tokens.
+## 2. Linked badges (`[![alt](img)](url)`) and inline images (`![alt](img)`) are resolved and tokenized.
+## 3. Remaining text is HTML-escaped via `esc_html()`.
+## 4. Hyperlinks (`[text](url)`), bold (`**text**`), and italic (`*text*`) are rendered.
+## 5. Placeholder tokens are restored into the final HTML string.
+##
+## @param raw: Raw inline Markdown string (single paragraph, table cell, heading, or list item).
+## @param depth_prefix: Relative path prefix to the current track root (`""` or `"../../"`).
+## @returns Rendered inline HTML string safe to place inside block elements.
+## @note External `http(s)` links automatically receive `target="_blank" rel="noopener"`.
+## @see render_markdown()
+## @see resolve_href()
+## @example Rendering emphasis, inline code, and rewritten guide links
+## ```kirana
+## html = render_inline("Run `kiranadoc` — see [CLI](../reference/cli.md).", "../../")
+## ```
+## @example Escaping raw HTML tags while preserving code spans
+## ```kirana
+## html = render_inline("Use `<script>` safely with **bold** text", "")
+## # Raw tags are escaped to &lt;script&gt;
+## ```
+## @example Rendering linked shields.io status badges
+## ```kirana
+## html = render_inline("[![License](https://img.shields.io/badge/MIT-blue.svg)](https://example.com)", "")
+## ```
 def render_inline(raw: str, depth_prefix: str = "") -> str:
     out = raw
     tokens = []
