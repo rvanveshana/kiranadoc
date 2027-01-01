@@ -191,6 +191,29 @@ def _section_rank(sec_key: str) -> int:
         return 6
     return 7
 
+def _guide_priority(stem_name: str) -> int:
+    s = stem_name.strip().lower()
+    if s == "getting-started" or s == "quickstart" or s == "installation" or s == "overview" or s == "introduction":
+        return 1
+    if s.find("getting-started") == 0 or s.find("quickstart") == 0 or s.find("install") == 0:
+        return 2
+    return 3
+
+def _sort_guides_in_group(items: list) -> list:
+    out = []
+    for g in items:
+        pr = _guide_priority(str(g["stem"]))
+        pos = out.length()
+        while pos > 0 and _guide_priority(str(out[pos - 1]["stem"])) > pr:
+            pos = pos - 1
+        out.append({})
+        k = out.length() - 1
+        while k > pos:
+            out[k] = out[k - 1]
+            k = k - 1
+        out[pos] = g
+    return out
+
 def _collect_guides(docs_dir: str, site_desc: str) -> list:
     md_files = []
     _walk_ext(docs_dir, ".md", "", md_files)
@@ -203,9 +226,11 @@ def _collect_guides(docs_dir: str, site_desc: str) -> list:
         slug = heading_slug(rel_no_ext)
         route = "guides/" + slug + "/"
         md_txt = read_text(mf["full"])
-        fallback_t = _pretty_title(stem(mf["name"]))
+        st = stem(mf["name"])
+        fallback_t = _pretty_title(st)
         guides.append({
             "title": extract_title(md_txt, fallback_t),
+            "stem": st,
             "sectionKey": sec_key,
             "section": _section_label(sec_key),
             "route": route,
@@ -240,7 +265,7 @@ def _group_guides_by_section(guides: list) -> list:
         for g in guides:
             if str(g["sectionKey"]) == sk:
                 items.append(g)
-        groups.append({"label": _section_label(sk), "guides": items})
+        groups.append({"label": _section_label(sk), "guides": _sort_guides_in_group(items)})
     return groups
 
 def _collect_api_mods(sources: list, cfg_dir: str) -> list:

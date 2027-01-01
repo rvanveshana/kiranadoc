@@ -234,11 +234,13 @@ def _build_toc_html(toc: list, beacon_html: str) -> str:
     if toc.length() == 0 and beacon_html == "":
         return ""
     lines = ["<nav class=\"toc\" aria-label=\"On this page\">"]
+    lines.append("<div class=\"toc-scroll\">")
     if toc.length() > 0:
         lines.append("<h3>On This Page</h3>")
         for item in toc:
             cls = "toc-h3" if item["level"] == 3 else "toc-h2"
             lines.append("<a class=\"" + cls + "\" href=\"#" + esc_html(item["id"]) + "\">" + esc_html(item["title"]) + "</a>")
+    lines.append("</div>")
     if beacon_html != "":
         lines.append(beacon_html)
     lines.append("</nav>")

@@ -223,6 +223,28 @@ def _t_sectioned_docs_rich_kdoc_and_breadcrumbs():
     assert_true(tut_html.find("<h3>Reference</h3>") >= 0)
     assert_true(tut_html.find("Build Your First App") >= 0)
     assert_true(tut_html.find("class=\"breadcrumb\"") >= 0)
+    assert_true(tut_html.find("kd_sidebar_scroll") >= 0)
+    assert_true(tut_html.find("display:inline-block") >= 0)
+
+    flat_root = "site_preview/_test_flat_order"
+    ensure_dir(path_join(flat_root, "docs"))
+    write_text(path_join(flat_root, "README.md"), "# Flat Docs\n\nFlat sidebar order check.\n")
+    write_text(path_join(flat_root, "docs/deployment.md"), "# Deployment\n\nDeploy guide.\n")
+    write_text(path_join(flat_root, "docs/customization.md"), "# Customization\n\nTheme guide.\n")
+    write_text(path_join(flat_root, "docs/getting-started.md"), "# Getting Started\n\nFirst guide.\n")
+    fcfg = default_doc_config()
+    fcfg["name"] = "Flat Docs"
+    fcfg["version"] = "latest"
+    fcfg["configDir"] = flat_root
+    fcfg["docsDir"] = "docs"
+    fcfg["sources"] = []
+    fcfg["outDir"] = path_join(flat_root, "out")
+    build_docs_site(fcfg)
+    fhome = read_text(path_join(flat_root, "out/latest/index.html"))
+    idx_gs = fhome.find("guides/getting-started/")
+    idx_cu = fhome.find("guides/customization/")
+    idx_dp = fhome.find("guides/deployment/")
+    assert_true(idx_gs > 0 and idx_cu > idx_gs and idx_dp > idx_cu)
 
 def _t_markdown_edge_cases_and_unicode_slugs():
     assert_eq(heading_slug("ಕನ್ನಡ ಮಾರ್ಗದರ್ಶಿ"), "ಕನ್ನಡ-ಮಾರ್ಗದರ್ಶಿ")

@@ -242,11 +242,13 @@ def render_sponsors_home_html(cfg: dict, depth_prefix: str) -> str:
     ]
 
     if plat.length() > 0:
-        out.append("<div class=\"ko-orbit-row\">")
+        out.append("<div class=\"ko-orbit-row\" data-kp-shuffle=\"tier\">")
         for it in plat:
             nm = esc_html(_get_str(it, "name", "Sponsor"))
             u = esc_html(sanitize_href(_get_str(it, "url", "#")))
             show_name = _get_bool(it, "showName", true)
+            tier_raw = _get_str(it, "tier", "platinum").lower()
+            tier_lbl = "FOUNDING SPONSOR" if tier_raw == "founding" else "PLATINUM SPONSOR"
             img = _render_logo_img(it, depth_prefix, "ko-emblem")
             core = img if img != "" else ("<span class=\"ko-mono\">" + esc_html(_monogram(_get_str(it, "name", "SP"))) + "</span>")
             nm_html = ("<strong class=\"ko-brand\">" + nm + "</strong>") if show_name else ""
@@ -255,13 +257,13 @@ def render_sponsors_home_html(cfg: dict, depth_prefix: str) -> str:
                 + "<div class=\"ko-rings\" aria-hidden=\"true\"><span class=\"ko-ring r1\"><i></i></span><span class=\"ko-ring r2\"><i></i></span></div>"
                 + "<div class=\"ko-core\">" + core + "</div>"
                 + nm_html
-                + "<span class=\"ko-tier-tag\">FOUNDING SPONSOR</span>"
+                + "<span class=\"ko-tier-tag\">" + tier_lbl + "</span>"
                 + "</a>"
             )
         slot_url = esc_html(corp_url if corp_url != "" else cta_url)
         if slot_url != "":
             out.append(
-                "<a class=\"ko-open-tile\" href=\"" + slot_url + "\" target=\"_blank\" rel=\"noopener\">"
+                "<a class=\"ko-open-tile\" data-kp-pin=\"end\" href=\"" + slot_url + "\" target=\"_blank\" rel=\"noopener\">"
                 + "<span class=\"ko-plus\" aria-hidden=\"true\">+</span>"
                 + "<strong>Your Logo Here</strong>"
                 + "<span class=\"ko-open-sub\">Platinum &amp; Gold Slot</span>"
@@ -270,7 +272,7 @@ def render_sponsors_home_html(cfg: dict, depth_prefix: str) -> str:
         out.append("</div>")
 
     if gold.length() > 0:
-        out.append("<div class=\"ko-gold-wrap\"><div class=\"ko-sub-lbl\">GOLD SPONSORS</div><div class=\"ko-gold-grid\">")
+        out.append("<div class=\"ko-gold-wrap\"><div class=\"ko-sub-lbl\">GOLD SPONSORS</div><div class=\"ko-gold-grid\" data-kp-shuffle=\"tier\">")
         for it in gold:
             nm = esc_html(_get_str(it, "name", "Sponsor"))
             u = esc_html(sanitize_href(_get_str(it, "url", "#")))
@@ -341,7 +343,7 @@ def render_sponsors_beacon_html(cfg: dict, depth_prefix: str) -> str:
         if type(it) != "dict":
             continue
         tier = _get_str(it, "tier", "backer").lower()
-        if tier == "platinum" or tier == "founding" or tier == "gold":
+        if tier == "platinum" or tier == "founding" or tier == "gold" or tier == "silver":
             featured.append(it)
     cta_raw = _get_str(sp, "ctaUrl", str(cfg["sponsorUrl"]))
     cta_url = sanitize_href(cta_raw) if cta_raw != "" else ""
@@ -354,12 +356,14 @@ def render_sponsors_beacon_html(cfg: dict, depth_prefix: str) -> str:
     for it in featured:
         nm = esc_html(_get_str(it, "name", "Sponsor"))
         u = esc_html(sanitize_href(_get_str(it, "url", "#")))
-        tr = esc_html(_get_str(it, "tier", "platinum").upper())
+        t_low = _get_str(it, "tier", "platinum").lower()
+        tr = esc_html(t_low.upper())
+        wt = "3" if (t_low == "founding" or t_low == "platinum") else ("2" if t_low == "gold" else "1")
         img = _render_logo_img(it, depth_prefix, "ko-rail-logo")
         med = img if img != "" else ("<span class=\"ko-mono-sm\">" + esc_html(_monogram(_get_str(it, "name", "SP"))) + "</span>")
         act = " active" if idx == 0 else ""
         out.append(
-            "<a class=\"ko-rail-tile" + act + "\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\" data-kp-slide=\"" + str(idx) + "\">"
+            "<a class=\"ko-rail-tile" + act + "\" href=\"" + u + "\" target=\"_blank\" rel=\"noopener\" data-kp-slide=\"" + str(idx) + "\" data-kp-weight=\"" + wt + "\">"
             + "<div class=\"ko-rail-orb\">" + med + "</div>"
             + "<strong>" + nm + "</strong>"
             + "<span class=\"ko-rail-tier\">" + tr + "</span>"
@@ -494,7 +498,7 @@ def sponsors_css() -> str:
         + ".ko-act:hover{transform:translateY(-1px)}"
         + ".ko-act-warm{background:rgba(245,158,11,.14);color:#fde68a!important;border:1px solid rgba(245,158,11,.42)}.ko-act-warm:hover{background:rgba(245,158,11,.24)}"
         + ".ko-act-ghost{background:rgba(255,255,255,.04);color:#cbd5e1!important;border:1px solid rgba(148,163,184,.22)}.ko-act-ghost:hover{border-color:#5eead4;color:#f8fafc!important}"
-        + ".ko-rail{margin-top:20px;padding-top:14px;border-top:1px solid var(--border)}"
+        + ".ko-rail{flex-shrink:0;margin-top:12px;padding-top:12px;border-top:1px solid var(--border)}"
         + ".ko-rail-lbl{font-size:.64rem;font-weight:800;letter-spacing:.14em;color:var(--muted);margin-bottom:8px}"
         + ".ko-rail-tile{display:none;flex-direction:column;align-items:center;text-align:center;gap:6px;padding:14px 10px;border-radius:12px;background:#0a0d14;border:1px solid #1e293b;text-decoration:none;color:#f8fafc;transition:border-color .18s,transform .18s,box-shadow .18s}"
         + ".ko-rail-tile.active{display:flex}"
