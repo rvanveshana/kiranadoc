@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 <url><loc>https://rvanveshana.github.io/kiranadoc/latest/</loc><priority>1.0</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/tutorials-01-first-site/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/tutorials-02-documenting-kiranalang/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/how-to-customize-theme-and-branding/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/how-to-deploy-cloudflare-pages/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/how-to-deploy-github-pages/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/how-to-migrate-existing-docs/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/how-to-organize-diataxis-docs/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/topics-architecture-and-pipeline/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/topics-security-model/</loc><priority>0.8</priority></url>
+<url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/topics-versioning-and-seo/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/reference-cli/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/reference-configuration/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/reference-kdoc-syntax/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/reference-markdown-elements/</loc><priority>0.8</priority></url>
-<url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/topics-architecture-and-pipeline/</loc><priority>0.8</priority></url>
-<url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/topics-security-model/</loc><priority>0.8</priority></url>
-<url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/topics-versioning-and-seo/</loc><priority>0.8</priority></url>
-<url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/tutorials-01-first-site/</loc><priority>0.8</priority></url>
-<url><loc>https://rvanveshana.github.io/kiranadoc/latest/guides/tutorials-02-documenting-kiranalang/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranadoc/latest/api/builder/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranadoc/latest/api/config/</loc><priority>0.8</priority></url>
 <url><loc>https://rvanveshana.github.io/kiranadoc/latest/api/html-theme/</loc><priority>0.8</priority></url>
